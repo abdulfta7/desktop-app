@@ -1,0 +1,232 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query, execute, transaction } from '@/lib/db';
+
+// الحصول على فاتورة بيع مع تفاصيلها
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const invoiceId = parseInt(params.id);
+    
+    // الحصول على بيانات الفاتورة
+    const invoice = await query(
+      `SELECT si.*, c.name as customer_name, w.name as warehouse_name
+       FROM sales_invoices si
+       LEFT JOIN customers c ON si.customer_id = c.id
+       LEFT JOIN warehouses w ON si.warehouse_id = w.id
+       WHERE si.id = ?`,
+      [invoiceId]
+    );
+
+    if (invoice.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'فاتورة البيع غير موجودة' },
+        { status: 404 }
+      );
+    }
+
+    // الحصول على تفاصيل الفاتورة
+    const details = await query(
+      `SELECT sid.*, p.name as product_name, p.code as product_code, u.name as unit_name
+       FROM sales_invoice_details sid
+       LEFT JOIN products p ON sid.product_id = p.id
+       LEFT JOIN units u ON p.unit_id = u.id
+       WHERE sid.sales_invoice_id = ?`,
+      [invoiceId]
+    );
+
+    return NextResponse.json({ 
+      success: true, 
+      data: { 
+        ...invoice[0], 
+        details 
+      } 
+    });
+  } catch (error) {
+    console.error('خطأ في جلب فاتورة البيع:', error);
+    return NextResponse.json(
+      { success: false, error: 'حدث خطأ في جلب فاتورة البيع' },
+      { status: 500 }
+    );
+  }
+}
+
+// تحديث فاتورة بيع
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const invoiceId = parseInt(params.id);
+    const body = await request.json();
+    const { 
+      invoice_date, customer_id, warehouse_id, sales_representative,
+      payment_method, due_date, items, discount, tax_rate, notes, status 
+    } = body;
+
+    // التحقق من حالة الفاتورة
+    const currentInvoice = await query('SELECT status FROM sales_invoices WHERE id = ?', [invoiceId]);
+    if (currentInvoice.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'فاتورة البيع غير موجودة' },
+        { status: 404 }
+      );
+    }
+
+    if (currentInvoice[0].status === 'posted') {
+      return NextResponse.json(
+        { success: false, error: 'لا يمكن تعديل فاتورة مرحلة' },
+        { status: 400 }
+      );
+    }
+
+    // تحديث الفاتورة باستخدام transaction
+    await transaction(async () => {
+      // تحديث بيانات الفاتورة الرئيسية
+      if (items && items.length > 0) {
+        // حساب الإجماليات الجديدة
+        let subtotal = 0;
+        let total_tax = 0;
+        let total = 0;
+
+        const invoiceItems = items.map((item: any) => {
+          const itemTotal = item.quantity * item.unit_price;
+          const itemDiscount = itemTotal * (item.discount / 100);
+          const itemTax = (itemTotal - itemDiscount) * (item.tax_rate / 100);
+          const itemFinalTotal = itemTotal - itemDiscount + itemTax;
+          
+          subtotal += itemTotal;
+          total_tax += itemTax;
+          total += itemFinalTotal;
+          
+          return {
+            ...item,
+            total: itemFinalTotal,
+            tax_amount: itemTax
+          };
+        });
+
+        const totalDiscount = subtotal * (discount / 100);
+        const finalSubtotal = subtotal - totalDiscount;
+        const finalTotal = finalSubtotal + total_tax;
+
+        // تحديث الفاتورة
+        execute(
+          `UPDATE sales_invoices 
+           SET invoice_date = ?, customer_id = ?, warehouse_id = ?, sales_representative = ?,
+               payment_method = ?, due_date = ?, subtotal = ?, discount = ?, tax = ?, 
+               total = ?, remaining_amount = ?, notes = ?, status = ?
+           WHERE id = ?`,
+          [
+            invoice_date,
+            customer_id,
+            warehouse_id,
+            sales_representative || null,
+            payment_method || null,
+            due_date || null,
+            subtotal,
+            totalDiscount,
+            total_tax,
+            finalTotal,
+            finalTotal, // remaining_amount
+            notes || null,
+            status || 'draft',
+            invoiceId
+          ]
+        );
+
+        // حذف التفاصيل القديمة
+        execute('DELETE FROM sales_invoice_details WHERE sales_invoice_id = ?', [invoiceId]);
+
+        // إضافة التفاصيل الجديدة
+        for (const item of invoiceItems) {
+          execute(
+            `INSERT INTO sales_invoice_details 
+             (sales_invoice_id, product_id, quantity, unit_price, discount, tax_rate, tax_amount, total)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              invoiceId,
+              item.product_id,
+              item.quantity,
+              item.unit_price,
+              item.discount,
+              item.tax_rate,
+              item.tax_amount,
+              item.total
+            ]
+          );
+        }
+      } else {
+        // تحديث البيانات الأساسية فقط
+        execute(
+          `UPDATE sales_invoices 
+           SET invoice_date = ?, customer_id = ?, warehouse_id = ?, sales_representative = ?,
+               payment_method = ?, due_date = ?, notes = ?, status = ?
+           WHERE id = ?`,
+          [
+            invoice_date,
+            customer_id,
+            warehouse_id,
+            sales_representative || null,
+            payment_method || null,
+            due_date || null,
+            notes || null,
+            status || 'draft',
+            invoiceId
+          ]
+        );
+      }
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'تم تحديث فاتورة البيع بنجاح'
+    });
+  } catch (error) {
+    console.error('خطأ في تحديث فاتورة البيع:', error);
+    return NextResponse.json(
+      { success: false, error: 'حدث خطأ في تحديث فاتورة البيع' },
+      { status: 500 }
+    );
+  }
+}
+
+// حذف فاتورة بيع
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const invoiceId = parseInt(params.id);
+
+    // التحقق من حالة الفاتورة
+    const currentInvoice = await query('SELECT status FROM sales_invoices WHERE id = ?', [invoiceId]);
+    if (currentInvoice.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'فاتورة البيع غير موجودة' },
+        { status: 404 }
+      );
+    }
+
+    if (currentInvoice[0].status === 'posted') {
+      return NextResponse.json(
+        { success: false, error: 'لا يمكن حذف فاتورة مرحلة' },
+        { status: 400 }
+      );
+    }
+
+    execute('DELETE FROM sales_invoices WHERE id = ?', [invoiceId]);
+
+    return NextResponse.json({
+      success: true,
+      message: 'تم حذف فاتورة البيع بنجاح'
+    });
+  } catch (error) {
+    console.error('خطأ في حذف فاتورة البيع:', error);
+    return NextResponse.json(
+      { success: false, error: 'حدث خطأ في حذف فاتورة البيع' },
+      { status: 500 }
+    );
+  }
+}
