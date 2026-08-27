@@ -1,5 +1,4 @@
 import Database from 'better-sqlite3';
-import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 
@@ -12,7 +11,12 @@ export function getDatabase(): Database.Database {
     // في بيئة التطوير، نستخدم مجلد المشروع
     let dbPath: string;
     
-    if (process.env.NODE_ENV === 'production' && app) {
+    // تحقق إذا كنا في بيئة Electron
+    const isElectron = typeof process !== 'undefined' && process.versions && process.versions.electron;
+    
+    if (isElectron && process.env.NODE_ENV === 'production') {
+      // استيراد electron فقط في بيئة Electron
+      const { app } = require('electron');
       const userDataPath = app.getPath('userData');
       const dataDir = path.join(userDataPath, 'data');
       
@@ -23,7 +27,7 @@ export function getDatabase(): Database.Database {
       
       dbPath = path.join(dataDir, 'accounting_system.db');
     } else {
-      // في بيئة التطوير
+      // في بيئة التطوير أو web
       const projectRoot = process.cwd();
       const dataDir = path.join(projectRoot, 'data');
       

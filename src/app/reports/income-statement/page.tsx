@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Layout } from '@/components/layout/layout';
-import { FileText, Download, Calendar, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { FileText, Download, Calendar, TrendingUp, TrendingDown, DollarSign, Printer } from 'lucide-react';
+import { exportToCSV, exportToExcel, exportTableToPDF } from '@/lib/export';
 
 interface IncomeStatementData {
   startDate: string | null;
@@ -54,8 +55,50 @@ export default function IncomeStatementPage() {
     }
   };
 
-  const handleExport = () => {
-    alert('سيتم إضافة تصدير Excel/PDF لاحقاً');
+  const handleExportCSV = () => {
+    if (!reportData) return;
+
+    const headers = ['البنود', 'المبلغ'];
+    const exportData = [
+      { 'البنود': 'إيرادات المبيعات', 'المبلغ': reportData.salesRevenue },
+      { 'البنود': 'تكلفة البضاعة المباعة', 'المبلغ': reportData.costOfGoodsSold },
+      { 'البنود': 'مجمل الربح', 'المبلغ': reportData.grossProfit },
+      ...reportData.operatingExpenses.map(exp => ({
+        'البنود': exp.name,
+        'المبلغ': exp.amount
+      })),
+      { 'البنود': 'إجمالي المصروفات التشغيلية', 'المبلغ': reportData.totalOperatingExpenses },
+      { 'البنود': 'مصروفات أخرى', 'المبلغ': reportData.otherExpenses },
+      { 'البنود': 'إجمالي المصروفات', 'المبلغ': reportData.totalExpenses },
+      { 'البنود': 'صافي الربح', 'المبلغ': reportData.netProfit }
+    ];
+
+    exportToCSV(exportData, 'income_statement', headers);
+  };
+
+  const handleExportExcel = () => {
+    if (!reportData) return;
+
+    const headers = ['البنود', 'المبلغ'];
+    const exportData = [
+      { 'البنود': 'إيرادات المبيعات', 'المبلغ': reportData.salesRevenue },
+      { 'البنود': 'تكلفة البضاعة المباعة', 'المبلغ': reportData.costOfGoodsSold },
+      { 'البنود': 'مجمل الربح', 'المبلغ': reportData.grossProfit },
+      ...reportData.operatingExpenses.map(exp => ({
+        'البنود': exp.name,
+        'المبلغ': exp.amount
+      })),
+      { 'البنود': 'إجمالي المصروفات التشغيلية', 'المبلغ': reportData.totalOperatingExpenses },
+      { 'البنود': 'مصروفات أخرى', 'المبلغ': reportData.otherExpenses },
+      { 'البنود': 'إجمالي المصروفات', 'المبلغ': reportData.totalExpenses },
+      { 'البنود': 'صافي الربح', 'المبلغ': reportData.netProfit }
+    ];
+
+    exportToExcel(exportData, 'income_statement', headers);
+  };
+
+  const handlePrint = () => {
+    exportTableToPDF('income-statement-table', 'قائمة الدخل');
   };
 
   if (loading) {
@@ -76,10 +119,20 @@ export default function IncomeStatementPage() {
             <h1 className="text-3xl font-bold">قائمة الدخل</h1>
             <p className="text-gray-500">تقرير الأرباح والخسائر للفترة المحددة</p>
           </div>
-          <Button onClick={handleExport}>
-            <Download className="h-4 w-4 ml-2" />
-            تصدير
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleExportCSV}>
+              <Download className="h-4 w-4 ml-2" />
+              CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel}>
+              <Download className="h-4 w-4 ml-2" />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={handlePrint}>
+              <Printer className="h-4 w-4 ml-2" />
+              طباعة
+            </Button>
+          </div>
         </div>
 
         <Card>
@@ -123,7 +176,7 @@ export default function IncomeStatementPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
+                <div id="income-statement-table" className="space-y-4">
                   {/* الإيرادات */}
                   <div className="border-b pb-4">
                     <div className="flex justify-between items-center py-2">

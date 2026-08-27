@@ -1,26 +1,644 @@
 @import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&family=Tajawal:wght@300;400;500;700;800&display=swap');
+
+/* ========================================
+   نظام الألوان الكامل / Complete Color System
+   ======================================== */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* الألوان الأساسية / Brand Colors */
+  --primary-50: #EFF6FF;
+  --primary-100: #DBEAFE;
+  --primary-200: #BFDBFE;
+  --primary-300: #93C5FD;
+  --primary-400: #60A5FA;
+  --primary-500: #3B82F6;
+  --primary-600: #2563EB;
+  --primary-700: #1D4ED8;
+  --primary-800: #1E40AF;
+  --primary-900: #1E3A8A;
+  --primary-foreground: #FFFFFF;
+
+  /* الألوان المحايدة / Neutral Colors */
+  --neutral-50: #F9FAFB;
+  --neutral-100: #F3F4F6;
+  --neutral-200: #E5E7EB;
+  --neutral-300: #D1D5DB;
+  --neutral-400: #9CA3AF;
+  --neutral-500: #6B7280;
+  --neutral-600: #4B5563;
+  --neutral-700: #374151;
+  --neutral-800: #1F2937;
+  --neutral-900: #111827;
+  --neutral-950: #030712;
+
+  /* الألوان الدلالية / Semantic Colors */
+  
+  /* نجاح/أرباح/مدفوع / Success/Profit/Paid */
+  --success-50: #ECFDF5;
+  --success-100: #D1FAE5;
+  --success-200: #A7F3D0;
+  --success-300: #6EE7B7;
+  --success-400: #34D399;
+  --success-500: #10B981;
+  --success-600: #059669;
+  --success-700: #047857;
+  --success-800: #065F46;
+  --success-900: #064E3B;
+  --success-foreground: #FFFFFF;
+
+  /* خطر/خصوم/متأخر/مرتجع / Danger/Debit/Overdue/Return */
+  --danger-50: #FEF2F2;
+  --danger-100: #FEE2E2;
+  --danger-200: #FECACA;
+  --danger-300: #FCA5A5;
+  --danger-400: #F87171;
+  --danger-500: #EF4444;
+  --danger-600: #DC2626;
+  --danger-700: #B91C1C;
+  --danger-800: #991B1B;
+  --danger-900: #7F1D1D;
+  --danger-foreground: #FFFFFF;
+
+  /* تنبيه/معلق/مسودة / Warning/Pending/Draft */
+  --warning-50: #FFFBEB;
+  --warning-100: #FEF3C7;
+  --warning-200: #FDE68A;
+  --warning-300: #FCD34D;
+  --warning-400: #FBBF24;
+  --warning-500: #F59E0B;
+  --warning-600: #D97706;
+  --warning-700: #B45309;
+  --warning-800: #92400E;
+  --warning-900: #78350F;
+  --warning-foreground: #FFFFFF;
+
+  /* معلومة/محايد ثانوي / Info/Neutral Secondary */
+  --info-50: #F0F9FF;
+  --info-100: #E0F2FE;
+  --info-200: #BAE6FD;
+  --info-300: #7DD3FC;
+  --info-400: #38BDF8;
+  --info-500: #0EA5E9;
+  --info-600: #0284C7;
+  --info-700: #0369A1;
+  --info-800: #075985;
+  --info-900: #0C4A6E;
+  --info-foreground: #FFFFFF;
+
+  /* ألوان محاسبية خاصة / Accounting Specific Colors */
+  --debit-color: #DC2626; /* أحمر للمدين */
+  --credit-color: #059669; /* أخضر للدائن */
+  --debit-bg: #FEF2F2;
+  --credit-bg: #ECFDF5;
+
+  /* حالات إضافية / Additional States */
+  --focus-ring: rgba(59, 130, 246, 0.5);
+  --hover-bg: rgba(59, 130, 246, 0.05);
+  --selection-bg: rgba(59, 130, 246, 0.1);
+
+  /* الظلال / Shadows */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+
+  /* الخلفيات الأساسية / Backgrounds */
+  --background: #F9FAFB;
+  --foreground: #111827;
+  --card-bg: #FFFFFF;
+  --surface-bg: #FFFFFF;
+  --border-color: #E5E7EB;
+
+  /* القائمة الجانبية / Sidebar */
+  --sidebar-bg: #1F2937;
+  --sidebar-foreground: #F9FAFB;
+  --sidebar-hover: #374151;
+  --sidebar-active: #2563EB;
+  --sidebar-border: #374151;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: 'Cairo', sans-serif;
+  --font-heading: 'Tajawal', sans-serif;
+  --font-mono: 'Cairo', monospace;
+  
+  /* Primary Colors */
+  --color-primary-50: var(--primary-50);
+  --color-primary-100: var(--primary-100);
+  --color-primary-200: var(--primary-200);
+  --color-primary-300: var(--primary-300);
+  --color-primary-400: var(--primary-400);
+  --color-primary-500: var(--primary-500);
+  --color-primary-600: var(--primary-600);
+  --color-primary-700: var(--primary-700);
+  --color-primary-800: var(--primary-800);
+  --color-primary-900: var(--primary-900);
+  
+  /* Neutral Colors */
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-900: var(--neutral-900);
+  --color-neutral-950: var(--neutral-950);
+  
+  /* Semantic Colors */
+  --color-success-50: var(--success-50);
+  --color-success-100: var(--success-100);
+  --color-success-200: var(--success-200);
+  --color-success-300: var(--success-300);
+  --color-success-400: var(--success-400);
+  --color-success-500: var(--success-500);
+  --color-success-600: var(--success-600);
+  --color-success-700: var(--success-700);
+  --color-success-800: var(--success-800);
+  --color-success-900: var(--success-900);
+  
+  --color-danger-50: var(--danger-50);
+  --color-danger-100: var(--danger-100);
+  --color-danger-200: var(--danger-200);
+  --color-danger-300: var(--danger-300);
+  --color-danger-400: var(--danger-400);
+  --color-danger-500: var(--danger-500);
+  --color-danger-600: var(--danger-600);
+  --color-danger-700: var(--danger-700);
+  --color-danger-800: var(--danger-800);
+  --color-danger-900: var(--danger-900);
+  
+  --color-warning-50: var(--warning-50);
+  --color-warning-100: var(--warning-100);
+  --color-warning-200: var(--warning-200);
+  --color-warning-300: var(--warning-300);
+  --color-warning-400: var(--warning-400);
+  --color-warning-500: var(--warning-500);
+  --color-warning-600: var(--warning-600);
+  --color-warning-700: var(--warning-700);
+  --color-warning-800: var(--warning-800);
+  --color-warning-900: var(--warning-900);
+  
+  --color-info-50: var(--info-50);
+  --color-info-100: var(--info-100);
+  --color-info-200: var(--info-200);
+  --color-info-300: var(--info-300);
+  --color-info-400: var(--info-400);
+  --color-info-500: var(--info-500);
+  --color-info-600: var(--info-600);
+  --color-info-700: var(--info-700);
+  --color-info-800: var(--info-800);
+  --color-info-900: var(--info-900);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ========================================
+   نظام الخطوط / Typography System
+   ======================================== */
+
+:root {
+  /* أحجام الخطوط / Font Sizes */
+  --text-xs: 0.75rem;   /* 12px - للنصوص الثانوية */
+  --text-sm: 0.875rem;  /* 14px - للجداول والتفاصيل */
+  --text-base: 1rem;    /* 16px - للنصوص الأساسية */
+  --text-lg: 1.125rem;  /* 18px - للعناوين الفرعية */
+  --text-xl: 1.25rem;   /* 20px - للعناوين */
+  --text-2xl: 1.5rem;   /* 24px - للعناوين الكبيرة */
+  --text-3xl: 1.875rem; /* 30px - للعناوين الرئيسية */
+  --text-4xl: 2.25rem;  /* 36px - للعناوين الضخمة */
+
+  /* أوزان الخطوط / Font Weights */
+  --font-light: 300;
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+  --font-extrabold: 800;
+
+  /* ارتفاع السطر / Line Heights */
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.75;
+
+  /* التباعد / Spacing */
+  --tracking-tight: -0.025em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.025em;
 }
+
+/* ========================================
+   لغة الأشكال / Shape Language
+   ======================================== */
+
+:root {
+  /* نصف قطر الحواف / Border Radius */
+  --radius-sm: 0.375rem;  /* 6px - للأزرار الصغيرة */
+  --radius-md: 0.5rem;    /* 8px - للمدخلات */
+  --radius-lg: 0.75rem;   /* 12px - للبطاقات */
+  --radius-xl: 1rem;      /* 16px - للنوافذ المنبثقة */
+  --radius-2xl: 1.5rem;   /* 24px - للعناصر الكبيرة */
+
+  /* الحدود / Borders */
+  --border-width: 1px;
+  --border-width-thick: 2px;
+  --border-opacity: 0.12;
+
+  /* الأيقونات / Icons */
+  --icon-sm: 1rem;      /* 16px */
+  --icon-md: 1.25rem;   /* 20px */
+  --icon-lg: 1.5rem;    /* 24px */
+  --icon-xl: 2rem;      /* 32px */
+  --icon-stroke: 2px;   /* سماكة الخط للأيقونات */
+}
+
+/* ========================================
+   الأنماط الأساسية / Base Styles
+   ======================================== */
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Cairo', sans-serif;
+  font-weight: var(--font-normal);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  letter-spacing: var(--tracking-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  direction: rtl;
+  text-align: right;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ========================================
+   مكونات النظام / System Components
+   ======================================== */
+
+/* البطاقات / Cards */
+.card {
+  background: var(--card-bg);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+}
+
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* الأزرار / Buttons */
+button {
+  font-family: 'Cairo', sans-serif;
+  font-weight: var(--font-semibold);
+  border-radius: var(--radius-md);
+  transition: all 0.15s ease;
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+button:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* الزر الأساسي / Primary Button */
+.btn-primary {
+  background: var(--primary-600);
+  color: var(--primary-foreground);
+  padding: 0.75rem 1.5rem;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-700);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--primary-800);
+  transform: translateY(0);
+}
+
+/* الزر الثانوي / Secondary Button */
+.btn-secondary {
+  background: transparent;
+  color: var(--primary-600);
+  border: var(--border-width) solid var(--primary-600);
+  padding: 0.75rem 1.5rem;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--primary-50);
+}
+
+/* الزر النصي / Text Button */
+.btn-ghost {
+  background: transparent;
+  color: var(--primary-600);
+  padding: 0.75rem 1.5rem;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+/* حقول الإدخال / Input Fields */
+input, select, textarea {
+  font-family: 'Cairo', sans-serif;
+  font-size: var(--text-sm);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  background: var(--surface-bg);
+  color: var(--foreground);
+  transition: all 0.15s ease;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--primary-500);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--neutral-400);
+}
+
+/* الجداول / Tables */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-family: 'Cairo', sans-serif;
+}
+
+th {
+  background: var(--neutral-50);
+  font-weight: var(--font-semibold);
+  color: var(--neutral-700);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  padding: 0.75rem 1rem;
+  text-align: right;
+  border-bottom: var(--border-width-thick) solid var(--border-color);
+}
+
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: var(--border-width) solid var(--border-color);
+  font-size: var(--text-sm);
+  color: var(--neutral-700);
+}
+
+tr:hover td {
+  background: var(--hover-bg);
+}
+
+/* الأرقام في الجداول / Numbers in Tables */
+td.numeric, th.numeric {
+  text-align: left;
+  font-family: 'Cairo', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* شارات الحالة / Status Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.badge-success {
+  background: var(--success-100);
+  color: var(--success-700);
+}
+
+.badge-danger {
+  background: var(--danger-100);
+  color: var(--danger-700);
+}
+
+.badge-warning {
+  background: var(--warning-100);
+  color: var(--warning-700);
+}
+
+.badge-info {
+  background: var(--info-100);
+  color: var(--info-700);
+}
+
+.badge-neutral {
+  background: var(--neutral-100);
+  color: var(--neutral-700);
+}
+
+/* الألوان المحاسبية / Accounting Colors */
+.debit {
+  color: var(--debit-color);
+  font-weight: var(--font-semibold);
+}
+
+.credit {
+  color: var(--credit-color);
+  font-weight: var(--font-semibold);
+}
+
+.debit-bg {
+  background: var(--debit-bg);
+}
+
+.credit-bg {
+  background: var(--credit-bg);
+}
+
+/* شريط التمرير / Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--neutral-100);
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--neutral-300);
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--neutral-400);
+}
+
+/* الروابط / Links */
+a {
+  color: var(--primary-600);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+a:hover {
+  color: var(--primary-700);
+}
+
+/* القائمة الجانبية / Sidebar */
+.sidebar {
+  background: var(--sidebar-bg);
+  color: var(--sidebar-foreground);
+  border-left: var(--border-width) solid var(--sidebar-border);
+}
+
+.sidebar-item {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.sidebar-item:hover {
+  background: var(--sidebar-hover);
+}
+
+.sidebar-item.active {
+  background: var(--sidebar-active);
+  color: var(--primary-foreground);
+}
+
+/* التحميل / Loading */
+.skeleton {
+  background: linear-gradient(90deg, var(--neutral-200) 25%, var(--neutral-100) 50%, var(--neutral-200) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+  border-radius: var(--radius-md);
+}
+
+@keyframes skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* التنبيهات / Alerts */
+.alert {
+  padding: 1rem;
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid;
+  margin-bottom: 1rem;
+}
+
+.alert-success {
+  background: var(--success-50);
+  border-color: var(--success-200);
+  color: var(--success-800);
+}
+
+.alert-danger {
+  background: var(--danger-50);
+  border-color: var(--danger-200);
+  color: var(--danger-800);
+}
+
+.alert-warning {
+  background: var(--warning-50);
+  border-color: var(--warning-200);
+  color: var(--warning-800);
+}
+
+.alert-info {
+  background: var(--info-50);
+  border-color: var(--info-200);
+  color: var(--info-800);
+}
+
+/* التركيز / Focus Ring لتحسين إمكانية الوصول */
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* ========================================
+   فئات العمل المساعدة / Utility Classes
+   ======================================== */
+
+.text-heading {
+  font-family: 'Tajawal', sans-serif;
+  font-weight: var(--font-bold);
+}
+
+.text-body {
+  font-family: 'Cairo', sans-serif;
+  font-weight: var(--font-normal);
+}
+
+.text-tabular {
+  font-family: 'Cairo', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-surface {
+  background: var(--surface-bg);
+}
+
+.bg-sidebar {
+  background: var(--sidebar-bg);
+}
+
+.border-system {
+  border-color: var(--border-color);
+}
+
+.shadow-card {
+  box-shadow: var(--shadow-sm);
+}
+
+.shadow-card-lg {
+  box-shadow: var(--shadow-md);
+}
+
+/* ========================================
+   تأثيرات الحركة / Animations
+   ======================================== */
+
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+
+.animate-slide-in {
+  animation: slide-in 0.15s ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-in {
+  from { 
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to { 
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Layout } from '@/components/layout/layout';
-import { ShoppingCart, Plus, Edit, Trash, Search, FileText, Check, Printer } from 'lucide-react';
+import { ShoppingCart, Plus, Edit, Trash, Search, FileText, Check, Printer, Download } from 'lucide-react';
+import { printInvoice } from '@/lib/print';
+import { exportToCSV, exportToExcel, exportInvoiceToPDF } from '@/lib/export';
 
 interface SalesInvoice {
   id: number;
@@ -70,6 +72,82 @@ export default function SalesPage() {
     }
   };
 
+  const handlePrint = async (invoice: SalesInvoice) => {
+    try {
+      const response = await fetch(`/api/sales-invoices/${invoice.id}`);
+      const data = await response.json();
+      
+      if (data.success) {
+        printInvoice(data.data, 'sales');
+      }
+    } catch (error) {
+      console.error('خطأ في جلب بيانات الفاتورة للطباعة:', error);
+    }
+  };
+
+  const handleExportCSV = async () => {
+    try {
+      const response = await fetch('/api/sales-invoices');
+      const data = await response.json();
+      
+      if (data.success) {
+        const headers = ['invoice_number', 'invoice_date', 'customer_name', 'warehouse_name', 'total', 'paid_amount', 'remaining_amount', 'status'];
+        const exportData = data.data.map((invoice: any) => ({
+          invoice_number: invoice.invoice_number,
+          invoice_date: invoice.invoice_date,
+          customer_name: invoice.customer_name,
+          warehouse_name: invoice.warehouse_name,
+          total: invoice.total,
+          paid_amount: invoice.paid_amount,
+          remaining_amount: invoice.remaining_amount,
+          status: invoice.status === 'posted' ? 'مرحلة' : 'مسودة'
+        }));
+        
+        exportToCSV(exportData, 'sales_invoices', headers);
+      }
+    } catch (error) {
+      console.error('خطأ في تصدير البيانات:', error);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      const response = await fetch('/api/sales-invoices');
+      const data = await response.json();
+      
+      if (data.success) {
+        const headers = ['رقم الفاتورة', 'التاريخ', 'العميل', 'المخزن', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة'];
+        const exportData = data.data.map((invoice: any) => ({
+          'رقم الفاتورة': invoice.invoice_number,
+          'التاريخ': invoice.invoice_date,
+          'العميل': invoice.customer_name,
+          'المخزن': invoice.warehouse_name,
+          'الإجمالي': invoice.total,
+          'المدفوع': invoice.paid_amount,
+          'المتبقي': invoice.remaining_amount,
+          'الحالة': invoice.status === 'posted' ? 'مرحلة' : 'مسودة'
+        }));
+        
+        exportToExcel(exportData, 'sales_invoices', headers);
+      }
+    } catch (error) {
+      console.error('خطأ في تصدير البيانات:', error);
+    }
+  };
+
+  const handleExportPDF = async (invoice: SalesInvoice) => {
+    try {
+      const response = await fetch(`/api/sales-invoices/${invoice.id}`);
+      const data = await response.json();
+      
+      if (data.success) {
+        exportInvoiceToPDF(data.data, 'sales', `sales_invoice_${invoice.invoice_number}`);
+      }
+    } catch (error) {
+      console.error('خطأ في تصدير الفاتورة:', error);
+    }
+  };
+
   const handlePost = async (invoiceId: number) => {
     if (!confirm('هل أنت متأكد من ترحيل هذه الفاتورة؟')) return;
 
@@ -126,14 +204,22 @@ export default function SalesPage() {
                 <ShoppingCart className="h-5 w-5" />
                 قائمة فواتير البيع
               </CardTitle>
-              <div className="relative">
-                <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="بحث..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pr-10 w-64"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <Input
+                    placeholder="بحث..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pr-10 w-64"
+                  />
+                </div>
+                <Button variant="outline" onClick={handleExportCSV} title="تصدير CSV">
+                  <Download className="h-4 w-4" />
+                </Button>
+                <Button variant="outline" onClick={handleExportExcel} title="تصدير Excel">
+                  <Download className="h-4 w-4" />
+                </Button>
               </div>
             </div>
           </CardHeader>
@@ -202,8 +288,18 @@ export default function SalesPage() {
                           <Button
                             size="sm"
                             variant="outline"
+                            onClick={() => handlePrint(invoice)}
+                            title="طباعة"
                           >
                             <Printer className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleExportPDF(invoice)}
+                            title="تصدير PDF"
+                          >
+                            <Download className="h-4 w-4" />
                           </Button>
                         </div>
                       </td>

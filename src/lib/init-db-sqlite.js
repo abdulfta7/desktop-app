@@ -62,15 +62,9 @@ function initializeDatabase() {
 
 // تشغيل مباشر إذا تم استدعاء الملف / Run directly if file is called
 if (require.main === module) {
-  initializeDatabase()
-    .then(() => {
-      console.log('تمت العملية بنجاح');
-      process.exit(0);
-    })
-    .catch((error) => {
-      console.error('فشلت العملية:', error);
-      process.exit(1);
-    });
+  initializeDatabase();
+  console.log('تمت العملية بنجاح');
+  process.exit(0);
 }
 
 module.exports = { initializeDatabase };
