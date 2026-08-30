@@ -469,7 +469,7 @@ export default function DesignSystemPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold mb-2">منطقة نص</label>
-                    <textarea placeholder="أدخل النص الطويل هنا" className="w-full" rows="3"></textarea>
+                    <textarea placeholder="أدخل النص الطويل هنا" className="w-full" rows={3}></textarea>
                   </div>
                 </div>
               </CardContent>

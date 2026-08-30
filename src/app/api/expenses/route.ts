@@ -19,10 +19,10 @@ export async function GET() {
       ORDER BY e.created_at DESC
     `).all();
     
-    return NextResponse.json(expenses);
+    return NextResponse.json({ success: true, data: expenses });
   } catch (error) {
     console.error('Error fetching expenses:', error);
-    return NextResponse.json({ error: 'Failed to fetch expenses' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch expenses' }, { status: 500 });
   }
 }
 
@@ -43,31 +43,29 @@ export async function POST(request: NextRequest) {
       notes
     } = body;
 
+    console.log('Creating expense with data:', body);
+
     if (!code || !expense_type_id || !amount || !date) {
       return NextResponse.json({ 
+        success: false,
         error: 'Code, expense type ID, amount, and date are required' 
       }, { status: 400 });
     }
 
-    if (!cash_account_id && !bank_account_id) {
-      return NextResponse.json({ 
-        error: 'Either cash account or bank account is required' 
-      }, { status: 400 });
-    }
-
+    // جعل الحساب البنكي أو الخزينة اختياري
     const db = getDatabase();
     
     const result = db.prepare(`
       INSERT INTO expenses 
-      (code, expense_type_id, amount, payment_method, cash_account_id, bank_account_id, date, description, reference, notes, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      (code, expense_type_id, amount, payment_method, cash_account_id, bank_account_id, date, description, reference, notes, status, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1)
     `).run(code, expense_type_id, amount, payment_method || 'cash', cash_account_id || null, bank_account_id || null, date, description || null, reference || null, notes || null);
 
     const newExpense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(result.lastInsertRowid);
     
-    return NextResponse.json(newExpense, { status: 201 });
+    return NextResponse.json({ success: true, data: newExpense }, { status: 201 });
   } catch (error) {
     console.error('Error creating expense:', error);
-    return NextResponse.json({ error: 'Failed to create expense' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to create expense: ' + (error as Error).message }, { status: 500 });
   }
 }

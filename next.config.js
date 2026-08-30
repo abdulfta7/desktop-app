@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   /* config options here */
-  output: 'export', // تفعيل التصدير لتطبيق سطح المكتب
+  // output: 'export', // تم التعليق في وضع التطوير - يمكن تفعيله عند البناء للإنتاج
   images: {
     unoptimized: true,
   },

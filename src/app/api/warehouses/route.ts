@@ -11,10 +11,10 @@ export async function GET() {
       ORDER BY code
     `).all();
     
-    return NextResponse.json(warehouses);
+    return NextResponse.json({ success: true, data: warehouses });
   } catch (error) {
     console.error('Error fetching warehouses:', error);
-    return NextResponse.json({ error: 'Failed to fetch warehouses' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch warehouses' }, { status: 500 });
   }
 }
 

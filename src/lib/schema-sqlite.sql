@@ -242,7 +242,9 @@ CREATE TABLE IF NOT EXISTS expenses (
   date DATE NOT NULL,
   description TEXT,
   reference TEXT,
+  notes TEXT,
   status TEXT DEFAULT 'pending',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );

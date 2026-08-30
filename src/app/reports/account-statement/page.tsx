@@ -52,10 +52,16 @@ export default function AccountStatementPage() {
   const fetchAccounts = async () => {
     try {
       const response = await fetch('/api/accounts');
-      const data = await response.json();
-      setAccounts(data);
+      const result = await response.json();
+      if (result.success) {
+        setAccounts(result.data || []);
+      } else {
+        console.error('Error fetching accounts:', result.error);
+        setAccounts([]);
+      }
     } catch (error) {
       console.error('Error fetching accounts:', error);
+      setAccounts([]);
     }
   };
 

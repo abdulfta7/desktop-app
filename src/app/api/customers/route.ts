@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, execute } from '@/lib/db';
+import { getDatabase } from '@/lib/db-sqlite';
 
 // الحصول على جميع العملاء
 export async function GET(request: NextRequest) {
   try {
-    const customers = await query(`
+    const db = getDatabase();
+    const customers = db.prepare(`
       SELECT id, code, name, phone, email, address, tax_number, credit_limit, 
              opening_balance, current_balance, status, notes, created_at, updated_at
       FROM customers
       ORDER BY created_at DESC
-    `);
+    `).all();
 
     return NextResponse.json({ success: true, data: customers });
   } catch (error) {
@@ -34,31 +35,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const db = getDatabase();
+
     // التحقق من عدم وجود الكود
-    const existing = await query('SELECT id FROM customers WHERE code = ?', [code]);
-    if (existing.length > 0) {
+    const existing = db.prepare('SELECT id FROM customers WHERE code = ?').get(code);
+    if (existing) {
       return NextResponse.json(
         { success: false, error: 'كود العميل موجود بالفعل' },
         { status: 400 }
       );
     }
 
-    const result = execute(
+    const result = db.prepare(
       `INSERT INTO customers (code, name, phone, email, address, tax_number, credit_limit, opening_balance, current_balance, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        code,
-        name,
-        phone || null,
-        email || null,
-        address || null,
-        tax_number || null,
-        credit_limit || 0,
-        opening_balance || 0,
-        opening_balance || 0, // current_balance يبدأ بـ opening_balance
-        status || 'active',
-        notes || null
-      ]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      code,
+      name,
+      phone || null,
+      email || null,
+      address || null,
+      tax_number || null,
+      credit_limit || 0,
+      opening_balance || 0,
+      opening_balance || 0, // current_balance يبدأ بـ opening_balance
+      status || 'active',
+      notes || null
     );
 
     return NextResponse.json({

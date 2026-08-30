@@ -130,15 +130,15 @@ export function Sidebar() {
   };
 
   return (
-    <div className="flex h-full w-64 flex-col bg-slate-900 text-white">
-      <div className="flex h-16 items-center justify-center border-b border-slate-700">
-        <h1 className="text-xl font-bold">نظام الإدارة والمحاسبة</h1>
+    <div className="flex h-full w-64 flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800 text-slate-300 shadow-2xl z-20">
+      <div className="flex h-20 items-center justify-center border-b border-slate-700/50 bg-slate-950/20">
+        <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">نظام الإدارة والمحاسبة</h1>
       </div>
       
-      <nav className="flex-1 overflow-y-auto py-4">
-        <ul className="space-y-1 px-2">
+      <nav className="flex-1 overflow-y-auto py-6 custom-scrollbar">
+        <ul className="space-y-1.5 px-3">
           {menuItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = item.href ? pathname === item.href : false;
             const isExpanded = expandedItems.has(item.title);
             const hasChildren = item.children && item.children.length > 0;
 
@@ -148,12 +148,12 @@ export function Sidebar() {
                   <button
                     onClick={() => toggleExpanded(item.title)}
                     className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-800",
-                      isActive && "bg-slate-800"
+                      "flex w-full items-center justify-between rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 hover:bg-white/10 hover:text-white group",
+                      isActive && "bg-gradient-to-r from-primary-600/80 to-primary-600/20 text-white border-r-4 border-primary-500 shadow-lg shadow-primary-900/20"
                     )}
                   >
                     <div className="flex items-center gap-3">
-                      <item.icon className="h-5 w-5" />
+                      <item.icon className={cn("h-5 w-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-primary-300" : "text-slate-400 group-hover:text-primary-400")} />
                       <span>{item.title}</span>
                     </div>
                     {isExpanded ? (
@@ -164,7 +164,7 @@ export function Sidebar() {
                   </button>
                   
                   {isExpanded && (
-                    <ul className="mt-1 space-y-1 pr-6">
+                    <ul className="mt-1 space-y-1 pr-6 border-r-2 border-slate-700/50 mr-4">
                       {item.children.map((child) => {
                         const isChildActive = pathname === child.href;
                         return (
@@ -172,8 +172,8 @@ export function Sidebar() {
                             <Link
                               href={child.href}
                               className={cn(
-                                "block rounded-lg px-3 py-2 text-sm transition-colors hover:bg-slate-800",
-                                isChildActive && "bg-slate-800"
+                                "block rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 hover:bg-white/5 hover:text-white hover:translate-x-1",
+                                isChildActive ? "text-white bg-white/10" : "text-slate-400"
                               )}
                             >
                               {child.title}
@@ -188,15 +188,15 @@ export function Sidebar() {
             }
 
             return (
-              <li key={item.href}>
+              <li key={item.href || item.title}>
                 <Link
-                  href={item.href}
+                  href={item.href || '#'}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-800",
-                    isActive && "bg-slate-800"
+                    "flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 hover:bg-white/10 hover:text-white group",
+                    isActive && "bg-gradient-to-r from-primary-600/80 to-primary-600/20 text-white border-r-4 border-primary-500 shadow-lg shadow-primary-900/20"
                   )}
                 >
-                  <item.icon className="h-5 w-5" />
+                  <item.icon className={cn("h-5 w-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-primary-300" : "text-slate-400 group-hover:text-primary-400")} />
                   <span>{item.title}</span>
                 </Link>
               </li>
@@ -205,12 +205,12 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      <div className="border-t border-slate-700 p-4">
+      <div className="border-t border-slate-700/50 p-4 bg-slate-950/20">
         <Link
           href="/login"
-          className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-800"
+          className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-rose-400 transition-all duration-200 hover:bg-rose-500/10 hover:text-rose-300 group"
         >
-          <LogOut className="h-5 w-5" />
+          <LogOut className="h-5 w-5 transition-transform duration-200 group-hover:-translate-x-1" />
           <span>تسجيل الخروج</span>
         </Link>
       </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, execute, hashPassword } from '@/lib/db';
+import { query, execute } from '@/lib/db';
+import { hashPassword } from '@/lib/auth';
 
 // الحصول على مستخدم معين
 export async function GET(

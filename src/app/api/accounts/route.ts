@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     const accounts = db.prepare(sql).all(...params);
 
-    return NextResponse.json(accounts);
+    return NextResponse.json({ success: true, data: accounts });
   } catch (error) {
     console.error('خطأ في جلب الحسابات:', error);
     return NextResponse.json(
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
 
     const newAccount = db.prepare('SELECT * FROM chart_of_accounts WHERE id = ?').get(result.lastInsertRowid);
     
-    return NextResponse.json(newAccount, { status: 201 });
+    return NextResponse.json({ success: true, data: newAccount }, { status: 201 });
   } catch (error) {
     console.error('خطأ في إضافة الحساب:', error);
     return NextResponse.json(

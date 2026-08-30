@@ -59,20 +59,32 @@ export default function InventoryCountPage() {
   const fetchWarehouses = async () => {
     try {
       const response = await fetch('/api/warehouses');
-      const data = await response.json();
-      setWarehouses(data);
+      const result = await response.json();
+      if (result.success) {
+        setWarehouses(result.data || []);
+      } else {
+        console.error('Error fetching warehouses:', result.error);
+        setWarehouses([]);
+      }
     } catch (error) {
       console.error('Error fetching warehouses:', error);
+      setWarehouses([]);
     }
   };
 
   const fetchInventoryItems = async () => {
     try {
       const response = await fetch(`/api/inventory-count?warehouseId=${selectedWarehouse}`);
-      const data = await response.json();
-      setInventoryItems(data);
+      const result = await response.json();
+      if (result.success) {
+        setInventoryItems(result.data || []);
+      } else {
+        console.error('Error fetching inventory items:', result.error);
+        setInventoryItems([]);
+      }
     } catch (error) {
       console.error('Error fetching inventory items:', error);
+      setInventoryItems([]);
     }
   };
 

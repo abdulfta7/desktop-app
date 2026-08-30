@@ -129,20 +129,25 @@ INSERT INTO warehouses (code, name, location, status) VALUES
 ON CONFLICT (code) DO NOTHING;
 
 -- إدخال خزينة افتراضية / Default Cash Account
-INSERT INTO cash_accounts (code, name, status) VALUES
-('CASH001', 'الخزينة الرئيسية', 'active')
+INSERT INTO cash_accounts (code, name, account_id, opening_balance, current_balance, status) VALUES
+('CASH001', 'الخزينة الرئيسية', (SELECT id FROM chart_of_accounts WHERE code = '1111'), 0, 0, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- إدخال حساب بنكي افتراضي / Default Bank Account
+INSERT INTO bank_accounts (code, name, bank_name, account_number, account_id, opening_balance, current_balance, status) VALUES
+('BANK001', 'البنك الأهلي', 'البنك الأهلي المصري', '1234567890', (SELECT id FROM chart_of_accounts WHERE code = '1121'), 0, 0, 'active')
 ON CONFLICT (code) DO NOTHING;
 
 -- إدخال أنواع مصروفات أساسية / Basic Expense Types
-INSERT INTO expense_types (code, name) VALUES
-('EXP001', 'إيجار'),
-('EXP002', 'رواتب'),
-('EXP003', 'كهرباء'),
-('EXP004', 'مياه'),
-('EXP005', 'إنترنت'),
-('EXP006', 'نقل'),
-('EXP007', 'صيانة'),
-('EXP008', 'تسويق'),
-('EXP009', 'مصروفات إدارية'),
-('EXP010', 'أخرى')
+INSERT INTO expense_types (code, name, account_id, is_active) VALUES
+('EXP001', 'إيجار', (SELECT id FROM chart_of_accounts WHERE code = '521'), 1),
+('EXP002', 'رواتب', (SELECT id FROM chart_of_accounts WHERE code = '522'), 1),
+('EXP003', 'كهرباء', (SELECT id FROM chart_of_accounts WHERE code = '523'), 1),
+('EXP004', 'مياه', (SELECT id FROM chart_of_accounts WHERE code = '524'), 1),
+('EXP005', 'إنترنت', (SELECT id FROM chart_of_accounts WHERE code = '525'), 1),
+('EXP006', 'نقل', (SELECT id FROM chart_of_accounts WHERE code = '526'), 1),
+('EXP007', 'صيانة', (SELECT id FROM chart_of_accounts WHERE code = '527'), 1),
+('EXP008', 'تسويق', (SELECT id FROM chart_of_accounts WHERE code = '528'), 1),
+('EXP009', 'مصروفات إدارية', (SELECT id FROM chart_of_accounts WHERE code = '529'), 1),
+('EXP010', 'أخرى', (SELECT id FROM chart_of_accounts WHERE code = '529'), 1)
 ON CONFLICT (code) DO NOTHING;

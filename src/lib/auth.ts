@@ -1,7 +1,12 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { jwtConfig } from '../config/database';
 import { query, queryOne } from './db';
+
+// تكوين JWT مباشر بدلاً من ملف منفصل
+const jwtConfig = {
+  secret: process.env.JWT_SECRET || 'your-secret-key-change-in-production',
+  expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+};
 
 export interface User {
   id: number;

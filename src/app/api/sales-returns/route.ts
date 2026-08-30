@@ -46,6 +46,26 @@ export async function POST(request: NextRequest) {
     }
 
     const db = getDatabase();
+
+    // التحقق من أن الأصناف المرتجعة موجودة فعلياً في الفاتورة وألا تتجاوز الكمية المباعة
+    if (sales_invoice_id) {
+      const invoiceDetails = db.prepare('SELECT product_id, quantity FROM sales_invoice_details WHERE sales_invoice_id = ?').all(sales_invoice_id) as any[];
+      
+      for (const detail of details) {
+        const invoicedItem = invoiceDetails.find(i => i.product_id === parseInt(detail.product_id));
+        if (!invoicedItem) {
+          return NextResponse.json({ 
+            error: `الصنف المرتجع غير موجود في الفاتورة المحددة` 
+          }, { status: 400 });
+        }
+        
+        if (parseFloat(detail.quantity) > invoicedItem.quantity) {
+          return NextResponse.json({ 
+            error: `الكمية المرتجعة للصنف تتجاوز الكمية المباعة (${invoicedItem.quantity})` 
+          }, { status: 400 });
+        }
+      }
+    }
     
     // إنشاء رقم مرتجع البيع
     const returnNumber = `SRET${Date.now()}`;

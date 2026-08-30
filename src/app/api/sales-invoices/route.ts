@@ -55,12 +55,15 @@ export async function POST(request: NextRequest) {
       warehouse_id,
       sales_representative,
       payment_method,
+      paid_amount = 0,
       due_date,
       items,
       discount,
       tax_rate,
       notes
     } = body;
+
+    console.log('Creating sales invoice with data:', body);
 
     if (!invoice_number || !invoice_date || !customer_id || !warehouse_id || !items || items.length === 0) {
       return NextResponse.json(
@@ -76,6 +79,19 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'رقم الفاتورة موجود بالفعل' },
         { status: 400 }
       );
+    }
+
+    // التحقق من المخزون
+    for (const item of items) {
+      if (!item.product_id) continue;
+      const balance = await query('SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?', [parseInt(item.product_id), parseInt(warehouse_id)]);
+      const available = balance.length > 0 ? balance[0].quantity : 0;
+      if (parseFloat(item.quantity) > available) {
+        return NextResponse.json(
+          { success: false, error: `الكمية المطلوبة (${item.quantity}) أكبر من الرصيد المتاح (${available}) لأحد الأصناف المختارة` },
+          { status: 400 }
+        );
+      }
     }
 
     // حساب الإجماليات
@@ -113,12 +129,12 @@ export async function POST(request: NextRequest) {
          (invoice_number, invoice_date, customer_id, warehouse_id, sales_representative, 
           payment_method, due_date, subtotal, discount, tax, total, paid_amount, 
           remaining_amount, cost_of_goods_sold, notes, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           invoice_number,
           invoice_date,
-          customer_id,
-          warehouse_id,
+          parseInt(customer_id),
+          parseInt(warehouse_id),
           sales_representative || null,
           payment_method || null,
           due_date || null,
@@ -126,10 +142,12 @@ export async function POST(request: NextRequest) {
           totalDiscount,
           total_tax,
           finalTotal,
-          0, // paid_amount
-          finalTotal, // remaining_amount
+          parseFloat(paid_amount) || 0,
+          Math.max(0, finalTotal - (parseFloat(paid_amount) || 0)),
           cost_of_goods_sold,
-          notes || null
+          notes || null,
+          'draft',
+          1
         ]
       );
 
@@ -143,7 +161,7 @@ export async function POST(request: NextRequest) {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             invoiceId,
-            item.product_id,
+            parseInt(item.product_id),
             item.quantity,
             item.unit_price,
             item.discount,
@@ -165,7 +183,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('خطأ في إضافة فاتورة البيع:', error);
     return NextResponse.json(
-      { success: false, error: 'حدث خطأ في إضافة فاتورة البيع' },
+      { success: false, error: 'حدث خطأ في إضافة فاتورة البيع: ' + (error as Error).message },
       { status: 500 }
     );
   }

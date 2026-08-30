@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Layout } from '@/components/layout/layout';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Users, Plus, Edit, Trash, Shield, Search } from 'lucide-react';
 
 interface User {
@@ -24,6 +25,14 @@ export default function UsersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [formData, setFormData] = useState({
+    username: '',
+    password: '',
+    full_name: '',
+    email: '',
+    phone: '',
+    role: 'user'
+  });
 
   useEffect(() => {
     loadUsers();
@@ -70,6 +79,62 @@ export default function UsersPage() {
     }
   };
 
+  const handleEdit = (user: User) => {
+    setSelectedUser(user);
+    setFormData({
+      username: user.username,
+      password: '',
+      full_name: user.full_name,
+      email: user.email || '',
+      phone: user.phone || '',
+      role: user.role
+    });
+    setShowAddModal(true);
+  };
+
+  const handleOpenAddModal = () => {
+    setSelectedUser(null);
+    setFormData({
+      username: '',
+      password: '',
+      full_name: '',
+      email: '',
+      phone: '',
+      role: 'user'
+    });
+    setShowAddModal(true);
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const url = selectedUser 
+        ? `/api/users/${selectedUser.id}`
+        : '/api/users';
+      
+      const method = selectedUser ? 'PUT' : 'POST';
+      const payload = selectedUser 
+        ? { ...formData, password: formData.password || undefined }
+        : formData;
+
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setShowAddModal(false);
+        loadUsers();
+      } else {
+        alert(result.error || 'حدث خطأ في الحفظ');
+      }
+    } catch (error) {
+      alert('حدث خطأ في الاتصال');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -88,7 +153,7 @@ export default function UsersPage() {
             <h1 className="text-3xl font-bold">إدارة المستخدمين</h1>
             <p className="text-gray-500">إدارة صلاحيات ودخول المستخدمين</p>
           </div>
-          <Button onClick={() => setShowAddModal(true)}>
+          <Button onClick={handleOpenAddModal}>
             <Plus className="h-4 w-4 ml-2" />
             إضافة مستخدم
           </Button>
@@ -153,7 +218,7 @@ export default function UsersPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setSelectedUser(user)}
+                            onClick={() => handleEdit(user)}
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
@@ -175,6 +240,96 @@ export default function UsersPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* نافذة إضافة/تعديل مستخدم */}
+        {showAddModal && (
+          <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4">
+            <Card className="w-full max-w-md shadow-2xl border-0 overflow-hidden rounded-2xl animate-slide-in">
+              <CardHeader className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-6">
+                <CardTitle className="text-xl flex items-center gap-2">
+                  <Users className="w-5 h-5" />
+                  {selectedUser ? 'تعديل بيانات المستخدم' : 'إضافة مستخدم جديد'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-6 bg-gray-50">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">اسم المستخدم <span className="text-rose-500">*</span></label>
+                    <Input
+                      value={formData.username}
+                      onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                      placeholder="اسم المستخدم"
+                      className="bg-white rounded-xl h-11 border-gray-200"
+                      disabled={!!selectedUser}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">كلمة المرور {selectedUser && <span className="text-gray-400">(اتركه فارغاً للإبقاء)</span>} {!selectedUser && <span className="text-rose-500">*</span>}</label>
+                    <Input
+                      type="password"
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      placeholder="كلمة المرور"
+                      className="bg-white rounded-xl h-11 border-gray-200"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">الاسم الكامل <span className="text-rose-500">*</span></label>
+                    <Input
+                      value={formData.full_name}
+                      onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                      placeholder="الاسم الكامل"
+                      className="bg-white rounded-xl h-11 border-gray-200"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">البريد الإلكتروني</label>
+                    <Input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      placeholder="البريد الإلكتروني"
+                      className="bg-white rounded-xl h-11 border-gray-200"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">الهاتف</label>
+                    <Input
+                      type="tel"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="رقم الهاتف"
+                      className="bg-white rounded-xl h-11 border-gray-200"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">الدور</label>
+                    <Select 
+                      value={formData.role} 
+                      onValueChange={(value) => setFormData({ ...formData, role: value })}
+                    >
+                      <SelectTrigger className="bg-white rounded-xl h-11 border-gray-200">
+                        <SelectValue placeholder="اختر الدور" />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-lg border-0">
+                        <SelectItem value="user">مستخدم</SelectItem>
+                        <SelectItem value="admin">مدير النظام</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-gray-200">
+                  <Button variant="outline" onClick={() => setShowAddModal(false)} className="rounded-xl px-6 h-11 font-medium text-gray-600 bg-white">
+                    إلغاء
+                  </Button>
+                  <Button onClick={handleSubmit} className="rounded-xl px-8 h-11 font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200">
+                    {selectedUser ? 'تحديث المستخدم' : 'إضافة المستخدم'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </div>
     </Layout>
   );

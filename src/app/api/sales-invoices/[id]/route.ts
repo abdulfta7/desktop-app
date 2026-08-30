@@ -62,7 +62,7 @@ export async function PUT(
     const body = await request.json();
     const { 
       invoice_date, customer_id, warehouse_id, sales_representative,
-      payment_method, due_date, items, discount, tax_rate, notes, status 
+      payment_method, paid_amount = 0, due_date, items, discount, tax_rate, notes, status 
     } = body;
 
     // التحقق من حالة الفاتورة
@@ -79,6 +79,21 @@ export async function PUT(
         { success: false, error: 'لا يمكن تعديل فاتورة مرحلة' },
         { status: 400 }
       );
+    }
+
+    // التحقق من المخزون في حالة تعديل الفاتورة
+    if (items && items.length > 0) {
+      for (const item of items) {
+        if (!item.product_id) continue;
+        const balance = await query('SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?', [parseInt(item.product_id), parseInt(warehouse_id)]);
+        const available = balance.length > 0 ? balance[0].quantity : 0;
+        if (parseFloat(item.quantity) > available) {
+          return NextResponse.json(
+            { success: false, error: `الكمية المطلوبة (${item.quantity}) أكبر من الرصيد المتاح (${available}) لأحد الأصناف المختارة` },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     // تحديث الفاتورة باستخدام transaction
@@ -116,7 +131,7 @@ export async function PUT(
           `UPDATE sales_invoices 
            SET invoice_date = ?, customer_id = ?, warehouse_id = ?, sales_representative = ?,
                payment_method = ?, due_date = ?, subtotal = ?, discount = ?, tax = ?, 
-               total = ?, remaining_amount = ?, notes = ?, status = ?
+               total = ?, paid_amount = ?, remaining_amount = ?, notes = ?, status = ?
            WHERE id = ?`,
           [
             invoice_date,
@@ -129,7 +144,8 @@ export async function PUT(
             totalDiscount,
             total_tax,
             finalTotal,
-            finalTotal, // remaining_amount
+            parseFloat(paid_amount) || 0,
+            Math.max(0, finalTotal - (parseFloat(paid_amount) || 0)),
             notes || null,
             status || 'draft',
             invoiceId

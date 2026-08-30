@@ -45,10 +45,10 @@ export async function GET(request: NextRequest) {
 
     const inventoryCount = db.prepare(query).all(...params);
     
-    return NextResponse.json(inventoryCount);
+    return NextResponse.json({ success: true, data: inventoryCount });
   } catch (error) {
     console.error('Error fetching inventory count:', error);
-    return NextResponse.json({ error: 'Failed to fetch inventory count' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch inventory count' }, { status: 500 });
   }
 }
 
@@ -134,11 +134,12 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ 
+      success: true,
       message: 'Inventory count completed successfully',
       results 
     }, { status: 201 });
   } catch (error) {
     console.error('Error processing inventory count:', error);
-    return NextResponse.json({ error: 'Failed to process inventory count' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to process inventory count' }, { status: 500 });
   }
 }

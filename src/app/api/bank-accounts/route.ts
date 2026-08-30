@@ -11,10 +11,10 @@ export async function GET() {
       ORDER BY code
     `).all();
     
-    return NextResponse.json(bankAccounts);
+    return NextResponse.json({ success: true, data: bankAccounts });
   } catch (error) {
     console.error('Error fetching bank accounts:', error);
-    return NextResponse.json({ error: 'Failed to fetch bank accounts' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch bank accounts' }, { status: 500 });
   }
 }
 
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const { code, name, bank_name, account_number, iban, account_id, opening_balance, status } = body;
 
     if (!code || !name) {
-      return NextResponse.json({ error: 'Code and name are required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Code and name are required' }, { status: 400 });
     }
 
     const db = getDatabase();
@@ -36,9 +36,9 @@ export async function POST(request: NextRequest) {
 
     const newAccount = db.prepare('SELECT * FROM bank_accounts WHERE id = ?').get(result.lastInsertRowid);
     
-    return NextResponse.json(newAccount, { status: 201 });
+    return NextResponse.json({ success: true, data: newAccount }, { status: 201 });
   } catch (error) {
     console.error('Error creating bank account:', error);
-    return NextResponse.json({ error: 'Failed to create bank account' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to create bank account' }, { status: 500 });
   }
 }

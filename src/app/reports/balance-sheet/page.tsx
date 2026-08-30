@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Balance, Download, FileText, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { Scale, Download, FileText, Calendar, CheckCircle, XCircle } from 'lucide-react';
 
 interface AccountData {
   id: number;
@@ -102,7 +102,7 @@ export default function BalanceSheetPage() {
     <div className="container mx-auto p-6" dir="rtl">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Balance className="w-8 h-8" />
+          <Scale className="w-8 h-8" />
           الميزانية العمومية
         </h1>
         <div className="flex gap-2">

@@ -62,6 +62,9 @@ export async function POST(
         );
 
         if (currentBalance.length > 0) {
+          if (currentBalance[0].quantity < detail.quantity) {
+             throw new Error(`رصيد المخزن غير كافٍ للصنف رقم ${detail.product_id}. المتاح: ${currentBalance[0].quantity}, المطلوب: ${detail.quantity}`);
+          }
           const newQuantity = currentBalance[0].quantity - detail.quantity;
           const newTotalCost = newQuantity * unitCost;
 
@@ -71,6 +74,8 @@ export async function POST(
              WHERE product_id = ? AND warehouse_id = ?`,
             [newQuantity, newTotalCost, detail.product_id, invoice.warehouse_id]
           );
+        } else {
+          throw new Error(`لا يوجد رصيد مسجل للصنف رقم ${detail.product_id} في هذا المخزن`);
         }
 
         // تسجيل حركة المخزون
@@ -88,13 +93,30 @@ export async function POST(
         [totalCost, invoiceId]
       );
 
-      // 4. تحديث رصيد العميل
-      if (invoice.payment_method !== 'cash') {
+      // 4. تحديث رصيد العميل والخزينة
+      if (invoice.remaining_amount > 0) {
         execute(
           `UPDATE customers 
            SET current_balance = current_balance + ? 
            WHERE id = ?`,
           [invoice.remaining_amount, invoice.customer_id]
+        );
+      }
+      
+      if (invoice.paid_amount > 0) {
+        // تحديث الخزينة
+        execute(
+          `UPDATE cash_accounts 
+           SET current_balance = current_balance + ? 
+           WHERE id = 1`,
+          [invoice.paid_amount]
+        );
+        
+        // إنشاء سند قبض آلي
+        execute(
+          `INSERT INTO receipt_vouchers (voucher_number, voucher_date, customer_id, cash_account_id, amount, payment_method, notes, status, created_by)
+           VALUES (?, ?, ?, 1, ?, 'cash', ?, 'posted', ?)`,
+          [`RV-${Date.now()}`, invoice.invoice_date, invoice.customer_id, invoice.paid_amount, `تحصيل دفعة لفاتورة مبيعات رقم ${invoice.invoice_number}`, userId]
         );
       }
 
@@ -132,17 +154,25 @@ export async function POST(
       });
 
       // إنشاء تفاصيل القيد المحاسبي
-      // مدين: العميل (إذا لم يكن نقداً) أو الخزينة
-      const debitAccountId = invoice.payment_method === 'cash' 
-        ? accountMap['1111'] // الخزينة
-        : accountMap['1131']; // العملاء
+      // مدين: الخزينة (بالمبلغ المدفوع)
+      if (invoice.paid_amount > 0) {
+        execute(
+          `INSERT INTO journal_entry_details 
+           (journal_entry_id, account_id, description, debit, credit)
+           VALUES (?, ?, ?, ?, 0)`,
+          [journalEntryId, accountMap['1111'], `دفعة نقدية لفاتورة بيع رقم ${invoice.invoice_number}`, invoice.paid_amount]
+        );
+      }
 
-      execute(
-        `INSERT INTO journal_entry_details 
-         (journal_entry_id, account_id, description, debit, credit)
-         VALUES (?, ?, ?, ?, 0)`,
-        [journalEntryId, debitAccountId, `فاتورة بيع رقم ${invoice.invoice_number}`, invoice.total]
-      );
+      // مدين: العملاء (بالمبلغ المتبقي)
+      if (invoice.remaining_amount > 0) {
+        execute(
+          `INSERT INTO journal_entry_details 
+           (journal_entry_id, account_id, description, debit, credit)
+           VALUES (?, ?, ?, ?, 0)`,
+          [journalEntryId, accountMap['1131'], `متبقي فاتورة بيع رقم ${invoice.invoice_number}`, invoice.remaining_amount]
+        );
+      }
 
       // دائن: المبيعات
       execute(

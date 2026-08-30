@@ -11,10 +11,10 @@ export async function GET() {
       ORDER BY code
     `).all();
     
-    return NextResponse.json(cashAccounts);
+    return NextResponse.json({ success: true, data: cashAccounts });
   } catch (error) {
     console.error('Error fetching cash accounts:', error);
-    return NextResponse.json({ error: 'Failed to fetch cash accounts' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch cash accounts' }, { status: 500 });
   }
 }
 
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const { code, name, account_id, opening_balance, status } = body;
 
     if (!code || !name) {
-      return NextResponse.json({ error: 'Code and name are required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Code and name are required' }, { status: 400 });
     }
 
     const db = getDatabase();
@@ -36,9 +36,9 @@ export async function POST(request: NextRequest) {
 
     const newAccount = db.prepare('SELECT * FROM cash_accounts WHERE id = ?').get(result.lastInsertRowid);
     
-    return NextResponse.json(newAccount, { status: 201 });
+    return NextResponse.json({ success: true, data: newAccount }, { status: 201 });
   } catch (error) {
     console.error('Error creating cash account:', error);
-    return NextResponse.json({ error: 'Failed to create cash account' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to create cash account' }, { status: 500 });
   }
 }

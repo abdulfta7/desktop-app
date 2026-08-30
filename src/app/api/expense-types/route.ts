@@ -11,10 +11,10 @@ export async function GET() {
       ORDER BY code
     `).all();
     
-    return NextResponse.json(expenseTypes);
+    return NextResponse.json({ success: true, data: expenseTypes });
   } catch (error) {
     console.error('Error fetching expense types:', error);
-    return NextResponse.json({ error: 'Failed to fetch expense types' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch expense types' }, { status: 500 });
   }
 }
 
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const { code, name, account_id } = body;
 
     if (!code || !name) {
-      return NextResponse.json({ error: 'Code and name are required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Code and name are required' }, { status: 400 });
     }
 
     const db = getDatabase();
@@ -36,9 +36,9 @@ export async function POST(request: NextRequest) {
 
     const newExpenseType = db.prepare('SELECT * FROM expense_types WHERE id = ?').get(result.lastInsertRowid);
     
-    return NextResponse.json(newExpenseType, { status: 201 });
+    return NextResponse.json({ success: true, data: newExpenseType }, { status: 201 });
   } catch (error) {
     console.error('Error creating expense type:', error);
-    return NextResponse.json({ error: 'Failed to create expense type' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to create expense type' }, { status: 500 });
   }
 }

@@ -93,15 +93,32 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchStats();
+    // إعداد تحديث تلقائي كل 3 ثوانٍ
+    const intervalId = setInterval(() => {
+      fetchStats(false);
+    }, 3000);
+
+    return () => clearInterval(intervalId);
   }, []);
 
-  const fetchStats = async () => {
+  const fetchStats = async (showLoading = true) => {
+    if (showLoading && !stats) {
+      setLoading(true);
+    }
     try {
-      const response = await fetch('/api/dashboard/stats');
+      const startTime = Date.now();
+      const response = await fetch('/api/dashboard/stats', { 
+        cache: 'no-store',
+        headers: {
+          'Pragma': 'no-cache'
+        }
+      });
       const data = await response.json();
+      console.log('Dashboard stats loaded in:', Date.now() - startTime, 'ms');
       setStats(data);
     } catch (error) {
       console.error('Error fetching stats:', error);
+      if (!stats) setStats(null); // Set to null on error to avoid infinite loading
     } finally {
       setLoading(false);
     }
@@ -280,16 +297,24 @@ export default function DashboardPage() {
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold">لوحة التحكم</h1>
-          <p className="text-gray-500">نظرة عامة على أداء الشركة</p>
+      <div className="space-y-6 p-2">
+        {/* Header Section */}
+        <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100 animate-fade-in">
+          <div>
+            <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-800">
+              <div className="bg-primary-100 p-2 rounded-xl shadow-sm">
+                <TrendingUp className="w-8 h-8 text-primary-600" />
+              </div>
+              <span className="text-gradient">لوحة التحكم</span>
+            </h1>
+            <p className="text-gray-500 mt-1 mr-14 font-medium">نظرة عامة على أداء الشركة والإحصائيات المالية</p>
+          </div>
         </div>
 
         {/* إحصائيات البطاقات / Statistics Cards */}
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {statsArray.map((stat, index) => (
-            <Card key={stat.title} className="group hover:shadow-xl transition-all duration-300 border-0 shadow-lg">
+            <Card key={stat.title} className="card-premium animate-slide-in" style={{ animationDelay: `${index * 50}ms` }}>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                 <CardTitle className="text-sm font-semibold text-gray-700">
                   {stat.title}
@@ -315,9 +340,9 @@ export default function DashboardPage() {
 
         {/* رسوم بيانية بسيطة باستخدام CSS / Simple CSS Charts */}
         <div className="grid gap-6 md:grid-cols-2">
-          <Card className="shadow-lg border-0">
-            <CardHeader className="bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-t-lg">
-              <CardTitle className="text-white">المبيعات والأرباح</CardTitle>
+          <Card className="card-premium">
+            <CardHeader className="bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-t-xl p-5">
+              <CardTitle className="text-white text-lg">المبيعات والأرباح</CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
               <div className="space-y-6">
@@ -348,12 +373,12 @@ export default function DashboardPage() {
                 <div>
                   <div className="flex justify-between mb-3">
                     <span className="text-sm font-semibold text-gray-700">صافي الأرباح</span>
-                    <span className={`text-sm font-bold ${stats?.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(stats?.netProfit || 0)}</span>
+                    <span className={`text-sm font-bold ${(stats?.netProfit ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(stats?.netProfit ?? 0)}</span>
                   </div>
                   <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
                     <div 
-                      className={`bg-gradient-to-r ${stats?.netProfit >= 0 ? 'from-emerald-400 to-emerald-600' : 'from-rose-400 to-rose-600'} h-3 rounded-full shadow-sm transition-all duration-500`} 
-                      style={{ width: `${Math.min(Math.abs(stats?.netProfit || 0) / Math.max(stats?.totalSales || 1, 1) * 100, 100)}%` }}
+                      className={`bg-gradient-to-r ${(stats?.netProfit ?? 0) >= 0 ? 'from-emerald-400 to-emerald-600' : 'from-rose-400 to-rose-600'} h-3 rounded-full shadow-sm transition-all duration-500`} 
+                      style={{ width: `${Math.min(Math.abs(stats?.netProfit ?? 0) / Math.max(stats?.totalSales ?? 1, 1) * 100, 100)}%` }}
                     ></div>
                   </div>
                 </div>
@@ -361,9 +386,9 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-lg border-0">
-            <CardHeader className="bg-gradient-to-r from-violet-500 to-violet-600 text-white rounded-t-lg">
-              <CardTitle className="text-white">المشتريات والمصروفات</CardTitle>
+          <Card className="card-premium">
+            <CardHeader className="bg-gradient-to-r from-violet-500 to-violet-600 text-white rounded-t-xl p-5">
+              <CardTitle className="text-white text-lg">المشتريات والمصروفات</CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
               <div className="space-y-6">
@@ -409,9 +434,12 @@ export default function DashboardPage() {
         </div>
 
         {/* آخر العمليات / Recent Operations */}
-        <Card className="shadow-lg border-0">
-          <CardHeader className="bg-gradient-to-r from-slate-500 to-slate-600 text-white rounded-t-lg">
-            <CardTitle className="text-white">آخر العمليات</CardTitle>
+        <Card className="card-premium">
+          <CardHeader className="bg-gradient-to-r from-slate-600 to-slate-700 text-white rounded-t-xl p-5">
+            <CardTitle className="text-white text-lg flex items-center gap-2">
+              <Package className="w-5 h-5 opacity-80" />
+              آخر العمليات
+            </CardTitle>
           </CardHeader>
           <CardContent className="pt-6">
             <div className="space-y-4">

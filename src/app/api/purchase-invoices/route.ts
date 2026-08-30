@@ -74,6 +74,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // تحويل القيم إلى أرقام
+    const supplierIdNum = parseInt(supplier_id);
+    const warehouseIdNum = parseInt(warehouse_id);
+
     // حساب الإجماليات
     let subtotal = 0;
     let total_tax = 0;
@@ -111,8 +115,8 @@ export async function POST(request: NextRequest) {
         [
           invoice_number,
           invoice_date,
-          supplier_id,
-          warehouse_id,
+          supplierIdNum,
+          warehouseIdNum,
           subtotal,
           totalDiscount,
           total_tax,
@@ -133,7 +137,7 @@ export async function POST(request: NextRequest) {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             invoiceId,
-            item.product_id,
+            parseInt(item.product_id),
             item.quantity,
             item.unit_price,
             item.discount,
