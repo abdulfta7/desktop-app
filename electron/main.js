@@ -1,9 +1,6 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 
-// تحديد وضع التطوير
-const isDev = process.env.NODE_ENV === 'development' || (app && !app.isPackaged);
-
 let mainWindow;
 
 function createWindow() {
@@ -17,12 +14,14 @@ function createWindow() {
       contextIsolation: false,
       enableRemoteModule: true,
     },
-    icon: path.join(__dirname, '../public/icon.png'),
-    title: 'نظام الإدارة والمحاسبة'
+    // icon: path.join(__dirname, '../public/icon.png'),
+    title: 'نظام الإدارة والمحاسبة',
+    autoHideMenuBar: true
   });
 
   // في وضع التطوير، اتصل بخادم Next.js
   // في وضع الإنتاج، حمل ملفات Next.js المبنية
+  const isDev = !app.isPackaged;
   const startUrl = isDev 
     ? 'http://localhost:3000' 
     : `file://${path.join(__dirname, '../out/index.html')}`;
@@ -39,16 +38,18 @@ function createWindow() {
   });
 }
 
-app.on('ready', createWindow);
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (mainWindow === null) {
+      createWindow();
+    }
+  });
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
-  }
-});
-
-app.on('activate', () => {
-  if (mainWindow === null) {
-    createWindow();
   }
 });

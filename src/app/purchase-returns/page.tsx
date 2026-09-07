@@ -92,7 +92,7 @@ export default function PurchaseReturnsPage() {
 
   const fetchWarehouses = async () => {
     const data = await safeFetchArray<Warehouse>('/api/warehouses');
-    setWarehouses(data);
+    setWarehouses(data.success ? data.data : (Array.isArray(data) ? data : []));
   };
 
   const fetchProducts = async () => {

@@ -18,8 +18,8 @@ export async function GET() {
       LEFT JOIN users u ON pv.created_by = u.id
       ORDER BY pv.created_at DESC
     `).all();
-    
-    return NextResponse.json(paymentVouchers);
+
+    return NextResponse.json({ success: true, data: paymentVouchers });
   } catch (error) {
     console.error('Error fetching payment vouchers:', error);
     return NextResponse.json({ error: 'Failed to fetch payment vouchers' }, { status: 500 });
@@ -30,7 +30,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { 
+    const {
       voucher_date,
       supplier_id,
       cash_account_id,
@@ -43,19 +43,19 @@ export async function POST(request: NextRequest) {
     } = body;
 
     if (!supplier_id || !amount) {
-      return NextResponse.json({ 
-        error: 'Supplier ID and amount are required' 
+      return NextResponse.json({
+        error: 'Supplier ID and amount are required'
       }, { status: 400 });
     }
 
     if (!cash_account_id && !bank_account_id) {
-      return NextResponse.json({ 
-        error: 'Either cash account or bank account is required' 
+      return NextResponse.json({
+        error: 'Either cash account or bank account is required'
       }, { status: 400 });
     }
 
     const db = getDatabase();
-    
+
     // إنشاء رقم سند الصرف
     const voucherNumber = `PAY${Date.now()}`;
 
@@ -67,8 +67,8 @@ export async function POST(request: NextRequest) {
     `).run(voucherNumber, voucher_date || new Date().toISOString().split('T')[0], supplier_id, cash_account_id || null, bank_account_id || null, amount, payment_method || 'cash', reference_type || null, reference_id || null, notes || null);
 
     const newVoucher = db.prepare('SELECT * FROM payment_vouchers WHERE id = ?').get(result.lastInsertRowid);
-    
-    return NextResponse.json(newVoucher, { status: 201 });
+
+    return NextResponse.json({ success: true, message: 'تم إنشاء سند الصرف بنجاح', data: newVoucher }, { status: 201 });
   } catch (error) {
     console.error('Error creating payment voucher:', error);
     return NextResponse.json({ error: 'Failed to create payment voucher' }, { status: 500 });

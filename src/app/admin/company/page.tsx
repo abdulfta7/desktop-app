@@ -3,235 +3,97 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { Layout } from '@/components/layout/layout';
-import { Building2, Save, X } from 'lucide-react';
+import { useToast } from '@/components/ui/toast';
+import { Building2, Save, Globe, Phone, Mail, FileText, Hash } from 'lucide-react';
 
 interface CompanyData {
-  id?: number;
-  name: string;
-  name_en?: string;
-  logo_url?: string;
-  address?: string;
-  phone?: string;
-  fax?: string;
-  email?: string;
-  website?: string;
-  tax_number?: string;
-  commercial_register?: string;
-  currency: string;
+  id?: number; name: string; name_en?: string; logo_url?: string;
+  address?: string; phone?: string; fax?: string; email?: string;
+  website?: string; tax_number?: string; commercial_register?: string; currency: string;
 }
 
 export default function CompanyPage() {
-  const [companyData, setCompanyData] = useState<CompanyData>({
-    name: '',
-    currency: 'ج.م'
-  });
+  const { success, error: toastError } = useToast();
+  const [data, setData] = useState<CompanyData>({ name: '', currency: 'ج.م' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   useEffect(() => {
-    loadCompanyData();
+    fetch('/api/company').then(r => r.json()).then(d => {
+      if (d.success && d.data) setData(d.data);
+    }).finally(() => setLoading(false));
   }, []);
 
-  const loadCompanyData = async () => {
-    try {
-      const response = await fetch('/api/company');
-      const result = await response.json();
-      
-      if (result.success && result.data) {
-        setCompanyData(result.data);
-      }
-    } catch (error) {
-      console.error('خطأ في جلب بيانات الشركة:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSave = async () => {
+  async function handleSave() {
     setSaving(true);
-    setMessage(null);
-
     try {
-      const response = await fetch('/api/company', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(companyData),
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        setMessage({ type: 'success', text: 'تم تحديث بيانات الشركة بنجاح' });
-      } else {
-        setMessage({ type: 'error', text: result.error || 'حدث خطأ في التحديث' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'حدث خطأ في الاتصال' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleChange = (field: keyof CompanyData, value: string) => {
-    setCompanyData(prev => ({ ...prev, [field]: value }));
-  };
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-64">
-          <div className="text-gray-500">جاري التحميل...</div>
-        </div>
-      </Layout>
-    );
+      const r = await fetch('/api/company', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const d = await r.json();
+      if (d.success) success('تم الحفظ', 'تم تحديث بيانات الشركة بنجاح');
+      else toastError('خطأ', d.error || 'حدث خطأ في الحفظ');
+    } finally { setSaving(false); }
   }
+
+  const f = (k: keyof CompanyData, v: string) => setData(prev => ({ ...prev, [k]: v }));
+
+  if (loading) return (
+    <Layout>
+      <div className="flex items-center justify-center h-64">
+        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    </Layout>
+  );
+
+  const Field = ({ label, field, type = 'text', placeholder = '', dir = 'rtl', icon: Icon }: any) => (
+    <div className="space-y-1.5">
+      <label className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+        {Icon && <Icon className="w-3.5 h-3.5 text-slate-400" />}{label}
+      </label>
+      <Input type={type} value={(data[field as keyof CompanyData] as string) || ''} onChange={e => f(field, e.target.value)} placeholder={placeholder} dir={dir} className="bg-white" />
+    </div>
+  );
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">بيانات الشركة</h1>
-            <p className="text-gray-500">إدارة المعلومات الأساسية للشركة</p>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="بيانات الشركة"
+          description="المعلومات الأساسية التي تظهر في الفواتير والتقارير"
+          icon={<Building2 className="w-5 h-5 text-blue-600" />}
+          iconBg="bg-blue-100"
+          actions={<Button onClick={handleSave} loading={saving}><Save className="w-4 h-4" /> حفظ التغييرات</Button>}
+        />
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          {/* Basic info */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <h2 className="font-bold text-slate-700 flex items-center gap-2 text-sm"><Building2 className="w-4 h-4 text-blue-500" />المعلومات الأساسية</h2>
+            <Field label="اسم الشركة (عربي) *" field="name" placeholder="الاسم بالعربية" />
+            <Field label="اسم الشركة (إنجليزي)" field="name_en" placeholder="Company name in English" dir="ltr" />
+            <Field label="العنوان" field="address" placeholder="العنوان الكامل" icon={Globe} />
+            <Field label="العملة الافتراضية" field="currency" placeholder="ج.م" />
+          </div>
+
+          {/* Contact */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <h2 className="font-bold text-slate-700 flex items-center gap-2 text-sm"><Phone className="w-4 h-4 text-blue-500" />معلومات التواصل</h2>
+            <Field label="رقم الهاتف" field="phone" placeholder="01xxxxxxxxx" dir="ltr" icon={Phone} />
+            <Field label="الفاكس" field="fax" placeholder="رقم الفاكس" dir="ltr" />
+            <Field label="البريد الإلكتروني" field="email" type="email" placeholder="info@company.com" dir="ltr" icon={Mail} />
+            <Field label="الموقع الإلكتروني" field="website" placeholder="www.company.com" dir="ltr" icon={Globe} />
+          </div>
+
+          {/* Legal */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4 lg:col-span-2">
+            <h2 className="font-bold text-slate-700 flex items-center gap-2 text-sm"><FileText className="w-4 h-4 text-blue-500" />البيانات القانونية</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="الرقم الضريبي" field="tax_number" placeholder="الرقم الضريبي" icon={Hash} />
+              <Field label="السجل التجاري" field="commercial_register" placeholder="رقم السجل التجاري" />
+            </div>
           </div>
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              معلومات الشركة
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">اسم الشركة (عربي) *</label>
-                <Input
-                  value={companyData.name}
-                  onChange={(e) => handleChange('name', e.target.value)}
-                  placeholder="أدخل اسم الشركة بالعربية"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">اسم الشركة (إنجليزي)</label>
-                <Input
-                  value={companyData.name_en || ''}
-                  onChange={(e) => handleChange('name_en', e.target.value)}
-                  placeholder="أدخل اسم الشركة بالإنجليزية"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">العنوان</label>
-                <Input
-                  value={companyData.address || ''}
-                  onChange={(e) => handleChange('address', e.target.value)}
-                  placeholder="أدخل عنوان الشركة"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">رقم الهاتف</label>
-                <Input
-                  value={companyData.phone || ''}
-                  onChange={(e) => handleChange('phone', e.target.value)}
-                  placeholder="أدخل رقم الهاتف"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">الفاكس</label>
-                <Input
-                  value={companyData.fax || ''}
-                  onChange={(e) => handleChange('fax', e.target.value)}
-                  placeholder="أدخل رقم الفاكس"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">البريد الإلكتروني</label>
-                <Input
-                  type="email"
-                  value={companyData.email || ''}
-                  onChange={(e) => handleChange('email', e.target.value)}
-                  placeholder="أدخل البريد الإلكتروني"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">الموقع الإلكتروني</label>
-                <Input
-                  value={companyData.website || ''}
-                  onChange={(e) => handleChange('website', e.target.value)}
-                  placeholder="أدخل الموقع الإلكتروني"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">الرقم الضريبي</label>
-                <Input
-                  value={companyData.tax_number || ''}
-                  onChange={(e) => handleChange('tax_number', e.target.value)}
-                  placeholder="أدخل الرقم الضريبي"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">السجل التجاري</label>
-                <Input
-                  value={companyData.commercial_register || ''}
-                  onChange={(e) => handleChange('commercial_register', e.target.value)}
-                  placeholder="أدخل رقم السجل التجاري"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">العملة</label>
-                <Input
-                  value={companyData.currency}
-                  onChange={(e) => handleChange('currency', e.target.value)}
-                  placeholder="أدخل العملة الافتراضية"
-                />
-              </div>
-            </div>
-
-            {message && (
-              <div className={`mt-4 p-3 rounded-md ${
-                message.type === 'success' ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'
-              }`}>
-                <div className="flex items-center gap-2">
-                  {message.type === 'success' ? (
-                    <span className="text-lg">✓</span>
-                  ) : (
-                    <X className="h-4 w-4" />
-                  )}
-                  <span>{message.text}</span>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-6 flex gap-3">
-              <Button onClick={handleSave} disabled={saving} className="min-w-[120px]">
-                {saving ? (
-                  <span>جاري الحفظ...</span>
-                ) : (
-                  <>
-                    <Save className="h-4 w-4 ml-2" />
-                    حفظ
-                  </>
-                )}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </Layout>
   );

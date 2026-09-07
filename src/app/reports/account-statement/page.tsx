@@ -1,323 +1,210 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { Layout } from '@/components/layout/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { FileText, Download, Calendar, Search } from 'lucide-react';
+import { FileText, Download, RefreshCw, Search, TrendingUp, TrendingDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-interface Account {
-  id: number;
-  code: string;
-  name: string;
-  account_type: string;
-  account_nature: string;
-}
-
+interface Account { id: number; code: string; name: string; account_type: string; }
 interface Movement {
-  entry_number: string;
-  entry_date: string;
-  entry_description: string;
-  detail_description: string;
-  debit: number;
-  credit: number;
-  movement_balance: number;
-  running_balance: number;
+  entry_number: string; entry_date: string;
+  entry_description: string; detail_description: string;
+  debit: number; credit: number; running_balance: number;
+}
+interface StatementData {
+  account: Account; openingBalance: number; movements: Movement[];
+  totalDebit: number; totalCredit: number; netMovement: number;
+  finalBalance: number; period: { startDate: string | null; endDate: string | null };
 }
 
-interface AccountStatementData {
-  account: Account;
-  openingBalance: number;
-  movements: Movement[];
-  totalDebit: number;
-  totalCredit: number;
-  netMovement: number;
-  finalBalance: number;
-  period: { startDate: string | null; endDate: string | null };
-}
+const fmt = (n: number) => new Intl.NumberFormat('ar-EG', { minimumFractionDigits: 2 }).format(n);
 
 export default function AccountStatementPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [statement, setStatement] = useState<AccountStatementData | null>(null);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [statement, setStatement] = useState<StatementData | null>(null);
+  const [accountId, setAccountId] = useState('');
+  const [startDate, setStart] = useState('');
+  const [endDate, setEnd] = useState('');
   const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
-    fetchAccounts();
+    fetch('/api/accounts').then(r => r.json()).then(d => { if (d.success) setAccounts(d.data || []); });
   }, []);
 
-  const fetchAccounts = async () => {
-    try {
-      const response = await fetch('/api/accounts');
-      const result = await response.json();
-      if (result.success) {
-        setAccounts(result.data || []);
-      } else {
-        console.error('Error fetching accounts:', result.error);
-        setAccounts([]);
-      }
-    } catch (error) {
-      console.error('Error fetching accounts:', error);
-      setAccounts([]);
-    }
-  };
-
-  const fetchStatement = async () => {
-    if (!selectedAccountId) return;
-
+  const load = useCallback(async () => {
+    if (!accountId) return;
     setLoading(true);
     try {
-      const params = new URLSearchParams({ accountId: selectedAccountId });
-      if (startDate) params.append('startDate', startDate);
-      if (endDate) params.append('endDate', endDate);
+      const p = new URLSearchParams({ accountId });
+      if (startDate) p.append('startDate', startDate);
+      if (endDate) p.append('endDate', endDate);
+      const r = await fetch(`/api/reports/account-statement?${p}`);
+      setStatement(await r.json());
+    } finally { setLoading(false); }
+  }, [accountId, startDate, endDate]);
 
-      const response = await fetch(`/api/reports/account-statement?${params}`);
-      const data = await response.json();
-      setStatement(data);
-    } catch (error) {
-      console.error('Error fetching account statement:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const filteredMoves = statement?.movements.filter(m =>
+    (m.detail_description || m.entry_description).toLowerCase().includes(search.toLowerCase()) ||
+    m.entry_number.includes(search)
+  ) ?? [];
 
-  const handleExport = () => {
+  function handleExport() {
     if (!statement) return;
-
-    // تحويل البيانات إلى CSV
-    const headers = ['رقم القيد', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد'];
     const rows = [
-      ['', '', 'الرصيد الافتتاحي', '', '', statement.openingBalance.toFixed(2)]
+      ['رقم القيد', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد'],
+      ['', '', 'الرصيد الافتتاحي', '', '', statement.openingBalance.toFixed(2)],
+      ...statement.movements.map(m => [
+        m.entry_number,
+        new Date(m.entry_date).toLocaleDateString('ar-EG'),
+        m.detail_description || m.entry_description,
+        m.debit > 0 ? m.debit.toFixed(2) : '',
+        m.credit > 0 ? m.credit.toFixed(2) : '',
+        m.running_balance.toFixed(2),
+      ]),
+      ['', '', 'الرصيد النهائي', '', '', statement.finalBalance.toFixed(2)],
     ];
-
-    statement.movements.forEach(movement => {
-      rows.push([
-        movement.entry_number,
-        new Date(movement.entry_date).toLocaleDateString('ar-EG'),
-        movement.detail_description || movement.entry_description,
-        movement.debit > 0 ? movement.debit.toFixed(2) : '',
-        movement.credit > 0 ? movement.credit.toFixed(2) : '',
-        movement.running_balance.toFixed(2)
-      ]);
-    });
-
-    rows.push(['', '', 'الإجمالي', statement.totalDebit.toFixed(2), statement.totalCredit.toFixed(2), '']);
-    rows.push(['', '', 'الرصيد النهائي', '', '', statement.finalBalance.toFixed(2)]);
-
-    const csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `account_statement_${statement.account.code}_${statement.period.startDate || 'all'}.csv`;
-    link.click();
-  };
-
-  const formatNumber = (num: number) => {
-    return new Intl.NumberFormat('ar-EG', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(num);
-  };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }));
+    a.download = `account_${statement.account.code}.csv`; a.click();
+  }
 
   return (
-    <div className="container mx-auto p-6" dir="rtl">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <FileText className="w-8 h-8" />
-          كشف الحساب
-        </h1>
-        <div className="flex gap-2">
-          <Button onClick={handleExport} variant="outline" className="flex items-center gap-2" disabled={!statement}>
-            <Download className="w-4 h-4" />
-            تصدير
-          </Button>
-        </div>
-      </div>
+    <Layout>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="كشف الحساب"
+          description="حركات وتفاصيل أي حساب في دليل الحسابات"
+          icon={<FileText className="w-5 h-5 text-teal-600" />}
+          iconBg="bg-teal-100"
+          actions={
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={!statement}>
+              <Download className="w-3.5 h-3.5" /> تصدير
+            </Button>
+          }
+        />
 
-      {/* فلاتر */}
-      <Card className="mb-6">
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-            <div>
-              <label className="block text-sm font-medium mb-2">الحساب</label>
-              <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="اختر الحساب" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map(acc => (
-                    <SelectItem key={acc.id} value={acc.id.toString()}>
-                      {acc.code} - {acc.name}
-                    </SelectItem>
-                  ))}
+        {/* Filters */}
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-5">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+            <div className="space-y-1.5 sm:col-span-1">
+              <label className="text-xs font-semibold text-slate-600">الحساب</label>
+              <Select value={accountId} onValueChange={setAccountId}>
+                <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-sm"><SelectValue placeholder="اختر الحساب" /></SelectTrigger>
+                <SelectContent className="max-h-64">
+                  {accounts.map(a => <SelectItem key={a.id} value={a.id.toString()}>{a.code} — {a.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">من تاريخ</label>
-              <div className="relative">
-                <Calendar className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="pr-10"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600">من تاريخ</label>
+              <Input type="date" value={startDate} onChange={e => setStart(e.target.value)} className="w-full" />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">إلى تاريخ</label>
-              <div className="relative">
-                <Calendar className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="pr-10"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600">إلى تاريخ</label>
+              <Input type="date" value={endDate} onChange={e => setEnd(e.target.value)} className="w-full" />
             </div>
-            <Button onClick={fetchStatement} disabled={!selectedAccountId || loading}>
-              {loading ? 'جاري التحميل...' : 'عرض الكشف'}
+            <Button onClick={load} disabled={!accountId || loading} loading={loading}>
+              <RefreshCw className="w-3.5 h-3.5" /> عرض الكشف
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {loading ? (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-              <p className="mt-4 text-gray-500">جاري تحميل الكشف...</p>
-            </div>
-          </CardContent>
-        </Card>
-      ) : statement ? (
-        <>
-          {/* معلومات الحساب */}
-          <Card className="mb-6">
-            <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="text-lg font-semibold">{statement.account.name}</h3>
-                  <p className="text-gray-500">{statement.account.code}</p>
-                </div>
-                <div className="text-left">
-                  <div className="text-sm text-gray-500">الرصيد النهائي</div>
-                  <div className="text-2xl font-bold text-blue-600">{formatNumber(statement.finalBalance)}</div>
-                </div>
+        {/* Account summary */}
+        {statement && (
+          <>
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-xs text-slate-400 font-medium mb-0.5">{statement.account.code}</p>
+                <h2 className="text-lg font-bold text-slate-800">{statement.account.name}</h2>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* جدول الحركات */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="w-5 h-5" />
-                حركات الحساب
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-right p-3 font-medium">رقم القيد</th>
-                      <th className="text-right p-3 font-medium">التاريخ</th>
-                      <th className="text-right p-3 font-medium">البيان</th>
-                      <th className="text-right p-3 font-medium">مدين</th>
-                      <th className="text-right p-3 font-medium">دائن</th>
-                      <th className="text-right p-3 font-medium">الرصيد</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="bg-gray-50 font-medium">
-                      <td className="p-3" colSpan={3}>الرصيد الافتتاحي</td>
-                      <td className="p-3 text-left">-</td>
-                      <td className="p-3 text-left">-</td>
-                      <td className="p-3 text-left font-bold">{formatNumber(statement.openingBalance)}</td>
-                    </tr>
-                    {statement.movements.map((movement, index) => (
-                      <tr key={index} className="border-b hover:bg-gray-50">
-                        <td className="p-3 font-medium">{movement.entry_number}</td>
-                        <td className="p-3">
-                          {new Date(movement.entry_date).toLocaleDateString('ar-EG')}
-                        </td>
-                        <td className="p-3">
-                          {movement.detail_description || movement.entry_description}
-                        </td>
-                        <td className="p-3 text-left">
-                          {movement.debit > 0 ? formatNumber(movement.debit) : '-'}
-                        </td>
-                        <td className="p-3 text-left">
-                          {movement.credit > 0 ? formatNumber(movement.credit) : '-'}
-                        </td>
-                        <td className="p-3 text-left font-medium">{formatNumber(movement.running_balance)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-blue-50 font-bold">
-                      <td className="p-3" colSpan={3}>الإجمالي</td>
-                      <td className="p-3 text-left text-blue-600">{formatNumber(statement.totalDebit)}</td>
-                      <td className="p-3 text-left text-red-600">{formatNumber(statement.totalCredit)}</td>
-                      <td className="p-3 text-left">-</td>
-                    </tr>
-                    <tr className="bg-green-50 font-bold">
-                      <td className="p-3" colSpan={3}>الرصيد النهائي</td>
-                      <td className="p-3 text-left" colSpan={2}>-</td>
-                      <td className="p-3 text-left text-green-600">{formatNumber(statement.finalBalance)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* ملخص */}
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>ملخص الحساب</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="p-4 bg-gray-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">الرصيد الافتتاحي</div>
-                  <div className="text-xl font-bold">{formatNumber(statement.openingBalance)}</div>
-                </div>
-                <div className="p-4 bg-blue-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">إجمالي المدين</div>
-                  <div className="text-xl font-bold text-blue-600">{formatNumber(statement.totalDebit)}</div>
-                </div>
-                <div className="p-4 bg-red-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">إجمالي الدائن</div>
-                  <div className="text-xl font-bold text-red-600">{formatNumber(statement.totalCredit)}</div>
-                </div>
-                <div className="p-4 bg-green-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">صافي الحركة</div>
-                  <div className={`text-xl font-bold ${statement.netMovement >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {formatNumber(statement.netMovement)}
+              <div className="flex gap-4">
+                {[
+                  { label: 'الرصيد الافتتاحي', value: statement.openingBalance, color: 'text-slate-700' },
+                  { label: 'إجمالي المدين', value: statement.totalDebit, color: 'text-blue-600' },
+                  { label: 'إجمالي الدائن', value: statement.totalCredit, color: 'text-rose-600' },
+                  { label: 'الرصيد النهائي', value: statement.finalBalance, color: statement.finalBalance >= 0 ? 'text-emerald-600' : 'text-rose-600' },
+                ].map(s => (
+                  <div key={s.label} className="text-center">
+                    <p className="text-[10px] text-slate-400 font-medium">{s.label}</p>
+                    <p className={cn('text-sm font-bold numeric mt-0.5', s.color)}>{fmt(s.value)}</p>
                   </div>
-                </div>
+                ))}
               </div>
-            </CardContent>
-          </Card>
-        </>
-      ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8 text-gray-500">
-              <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>اختر حساباً لعرض كشف الحساب</p>
             </div>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+
+            {/* Search */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input placeholder="بحث في الحركات..."
+                    value={search} onChange={e => setSearch(e.target.value)}
+                    className="h-9 pr-9 pl-4 w-64 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15 focus:bg-white transition-all"
+                  />
+                </div>
+                <span className="text-xs text-slate-400">{filteredMoves.length} حركة</span>
+              </div>
+
+              {loading ? <TableSkeleton rows={6} cols={6} /> : (
+                <div className="overflow-x-auto">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>رقم القيد</th><th>التاريخ</th><th>البيان</th><th className="text-left">مدين</th><th className="text-left">دائن</th><th className="text-left">الرصيد</th></tr>
+                    </thead>
+                    <tbody>
+                      {/* Opening balance row */}
+                      <tr className="bg-slate-50">
+                        <td colSpan={3} className="font-semibold text-slate-600">الرصيد الافتتاحي</td>
+                        <td className="text-left text-slate-400">—</td>
+                        <td className="text-left text-slate-400">—</td>
+                        <td className="text-left font-bold text-slate-700 numeric">{fmt(statement.openingBalance)}</td>
+                      </tr>
+                      {filteredMoves.map((m, i) => (
+                        <tr key={i}>
+                          <td><span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg">{m.entry_number}</span></td>
+                          <td className="text-slate-500 text-sm">{new Date(m.entry_date).toLocaleDateString('ar-EG')}</td>
+                          <td className="text-slate-700 max-w-xs truncate">{m.detail_description || m.entry_description}</td>
+                          <td className={cn('text-left numeric font-semibold', m.debit > 0 ? 'text-blue-600' : 'text-slate-300')}>
+                            {m.debit > 0 ? fmt(m.debit) : '—'}
+                          </td>
+                          <td className={cn('text-left numeric font-semibold', m.credit > 0 ? 'text-rose-600' : 'text-slate-300')}>
+                            {m.credit > 0 ? fmt(m.credit) : '—'}
+                          </td>
+                          <td className={cn('text-left numeric font-bold', m.running_balance >= 0 ? 'text-slate-700' : 'text-rose-600')}>
+                            {fmt(m.running_balance)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-blue-50 border-t-2 border-blue-100">
+                        <td colSpan={3} className="px-5 py-3 font-bold text-slate-700">الإجمالي</td>
+                        <td className="px-5 py-3 text-left font-bold text-blue-600 numeric">{fmt(statement.totalDebit)}</td>
+                        <td className="px-5 py-3 text-left font-bold text-rose-600 numeric">{fmt(statement.totalCredit)}</td>
+                        <td className="px-5 py-3 text-left font-bold text-emerald-600 numeric text-base">{fmt(statement.finalBalance)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {!statement && !loading && (
+          <div className="bg-white rounded-2xl border border-slate-100 p-16 text-center">
+            <div className="empty-state-icon mx-auto mb-3"><FileText className="w-6 h-6" /></div>
+            <p className="text-sm font-semibold text-slate-600">اختر حساباً لعرض الكشف</p>
+            <p className="text-xs text-slate-400 mt-1">يمكنك تحديد فترة زمنية للتصفية</p>
+          </div>
+        )}
+      </div>
+    </Layout>
   );
 }

@@ -1,262 +1,169 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { Layout } from '@/components/layout/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Scale, Download, FileText, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { Scale, Download, CheckCircle2, XCircle, RefreshCw, Search } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface TrialBalanceAccount {
-  id: number;
-  code: string;
-  name: string;
-  account_type: string;
-  account_nature: string;
-  debit: number;
-  credit: number;
+  id: number; code: string; name: string;
+  account_type: string; account_nature: string;
+  debit: number; credit: number;
+}
+interface TrialBalanceData {
+  asOfDate: string; accounts: TrialBalanceAccount[];
+  totalDebit: number; totalCredit: number; isBalanced: boolean;
 }
 
-interface TrialBalanceData {
-  asOfDate: string;
-  accounts: TrialBalanceAccount[];
-  totalDebit: number;
-  totalCredit: number;
-  isBalanced: boolean;
-}
+const fmt = (n: number) => new Intl.NumberFormat('ar-EG', { minimumFractionDigits: 2 }).format(n);
+
+const TYPE_META: Record<string, { label: string; variant: 'primary' | 'danger' | 'success' | 'warning' | 'orange' }> = {
+  assets: { label: 'أصول', variant: 'primary' },
+  liabilities: { label: 'خصوم', variant: 'danger' },
+  equity: { label: 'حقوق ملكية', variant: 'success' },
+  revenue: { label: 'إيرادات', variant: 'info' as any },
+  expenses: { label: 'مصروفات', variant: 'orange' },
+};
 
 export default function TrialBalancePage() {
-  const [trialBalance, setTrialBalance] = useState<TrialBalanceData | null>(null);
-  const [asOfDate, setAsOfDate] = useState(new Date().toISOString().split('T')[0]);
+  const [data, setData] = useState<TrialBalanceData | null>(null);
+  const [asOfDate, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    fetchTrialBalance();
-  }, [asOfDate]);
-
-  const fetchTrialBalance = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/reports/trial-balance?asOfDate=${asOfDate}`);
-      const data = await response.json();
-      setTrialBalance(data);
-    } catch (error) {
-      console.error('Error fetching trial balance:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const r = await fetch(`/api/reports/trial-balance?asOfDate=${asOfDate}`);
+      const d = await r.json();
+      setData(d);
+    } finally { setLoading(false); }
+  }, [asOfDate]);
 
-  const handleExport = () => {
-    if (!trialBalance) return;
+  useEffect(() => { load(); }, [load]);
 
-    // تحويل البيانات إلى CSV
-    const headers = ['الكود', 'اسم الحساب', 'مدين', 'دائن'];
-    const rows = trialBalance.accounts.map(acc => [
-      acc.code,
-      acc.name,
-      acc.debit.toFixed(2),
-      acc.credit.toFixed(2)
-    ]);
+  const filtered = data?.accounts.filter(a =>
+    a.name.toLowerCase().includes(search.toLowerCase()) ||
+    a.code.includes(search)
+  ) ?? [];
 
-    rows.push(['', 'الإجمالي', trialBalance.totalDebit.toFixed(2), trialBalance.totalCredit.toFixed(2)]);
-
-    const csvContent = [headers, ...rows].map(row => row.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `trial_balance_${asOfDate}.csv`;
-    link.click();
-  };
-
-  const formatNumber = (num: number) => {
-    return new Intl.NumberFormat('ar-EG', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(num);
-  };
-
-  const getAccountTypeLabel = (type: string) => {
-    const labels: { [key: string]: string } = {
-      'assets': 'أصول',
-      'liabilities': 'خصوم',
-      'equity': 'حقوق ملكية',
-      'revenue': 'إيرادات',
-      'expenses': 'مصروفات'
-    };
-    return labels[type] || type;
-  };
-
-  const getAccountTypeColor = (type: string) => {
-    const colors: { [key: string]: string } = {
-      'assets': 'bg-blue-100 text-blue-800',
-      'liabilities': 'bg-red-100 text-red-800',
-      'equity': 'bg-green-100 text-green-800',
-      'revenue': 'bg-purple-100 text-purple-800',
-      'expenses': 'bg-orange-100 text-orange-800'
-    };
-    return colors[type] || 'bg-gray-100 text-gray-800';
-  };
+  function handleExport() {
+    if (!data) return;
+    const rows = data.accounts.map(a => `${a.code},${a.name},${a.debit.toFixed(2)},${a.credit.toFixed(2)}`);
+    const csv = ['الكود,الحساب,مدين,دائن', ...rows, `,,${data.totalDebit.toFixed(2)},${data.totalCredit.toFixed(2)}`].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `trial_balance_${asOfDate}.csv`; a.click();
+  }
 
   return (
-    <div className="container mx-auto p-6" dir="rtl">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Scale className="w-8 h-8" />
-          ميزان المراجعة
-        </h1>
-        <div className="flex gap-2">
-          <Button onClick={handleExport} variant="outline" className="flex items-center gap-2">
-            <Download className="w-4 h-4" />
-            تصدير
-          </Button>
+    <Layout>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="ميزان المراجعة"
+          description="التحقق من توازن الحسابات"
+          icon={<Scale className="w-5 h-5 text-violet-600" />}
+          iconBg="bg-violet-100"
+          actions={
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={!data}>
+              <Download className="w-3.5 h-3.5" /> تصدير CSV
+            </Button>
+          }
+        />
+
+        {/* Filters */}
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-5 flex flex-wrap gap-4 items-end">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-600">تاريخ التقرير</label>
+            <Input type="date" value={asOfDate} onChange={e => setDate(e.target.value)} className="w-44" />
+          </div>
+          <Button onClick={load} loading={loading} variant="outline"><RefreshCw className="w-3.5 h-3.5" /> تحديث</Button>
+          {data && (
+            <div className={cn('flex items-center gap-2 px-4 py-2 rounded-xl border font-semibold text-sm',
+              data.isBalanced ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700')}>
+              {data.isBalanced
+                ? <><CheckCircle2 className="w-4 h-4" /> الميزان متوازن</>
+                : <><XCircle className="w-4 h-4" /> الميزان غير متوازن</>}
+            </div>
+          )}
+        </div>
+
+        {/* Summary cards */}
+        {data && (
+          <div className="grid grid-cols-3 gap-4">
+            {[
+              { label: 'إجمالي المدين', value: data.totalDebit, color: 'text-blue-600', bg: 'bg-blue-50' },
+              { label: 'إجمالي الدائن', value: data.totalCredit, color: 'text-rose-600', bg: 'bg-rose-50' },
+              { label: 'الفرق', value: Math.abs(data.totalDebit - data.totalCredit), color: data.isBalanced ? 'text-emerald-600' : 'text-rose-600', bg: data.isBalanced ? 'bg-emerald-50' : 'bg-rose-50' },
+            ].map(s => (
+              <div key={s.label} className={cn('rounded-2xl p-4 border border-slate-100 text-center', s.bg)}>
+                <p className="text-xs text-slate-500 font-medium mb-1">{s.label}</p>
+                <p className={cn('text-xl font-bold numeric', s.color)}>{fmt(s.value)} ج.م</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Table */}
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
+            <div className="relative">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input placeholder="بحث بالكود أو الاسم..."
+                value={search} onChange={e => setSearch(e.target.value)}
+                className="h-9 pr-9 pl-4 w-64 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15 focus:bg-white transition-all"
+              />
+            </div>
+            {data && <span className="text-xs text-slate-400">{filtered.length} حساب</span>}
+          </div>
+
+          {loading ? <TableSkeleton rows={8} cols={5} /> : data ? (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr><th>الكود</th><th>اسم الحساب</th><th>النوع</th><th className="text-left">مدين</th><th className="text-left">دائن</th></tr>
+                </thead>
+                <tbody>
+                  {filtered.map(a => (
+                    <tr key={a.id}>
+                      <td><span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg">{a.code}</span></td>
+                      <td className="font-medium text-slate-800">{a.name}</td>
+                      <td>
+                        {TYPE_META[a.account_type]
+                          ? <Badge variant={TYPE_META[a.account_type].variant}>{TYPE_META[a.account_type].label}</Badge>
+                          : <span className="text-slate-400 text-xs">{a.account_type}</span>}
+                      </td>
+                      <td className={cn('text-left numeric font-semibold', a.debit > 0 ? 'text-blue-600' : 'text-slate-300')}>
+                        {a.debit > 0 ? fmt(a.debit) : '—'}
+                      </td>
+                      <td className={cn('text-left numeric font-semibold', a.credit > 0 ? 'text-rose-600' : 'text-slate-300')}>
+                        {a.credit > 0 ? fmt(a.credit) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 border-t-2 border-slate-200">
+                    <td colSpan={3} className="px-5 py-3 font-bold text-slate-700">الإجمالي</td>
+                    <td className="px-5 py-3 text-left font-bold text-blue-600 numeric text-base">{fmt(data.totalDebit)}</td>
+                    <td className="px-5 py-3 text-left font-bold text-rose-600 numeric text-base">{fmt(data.totalCredit)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <div className="empty-state py-16">
+              <div className="empty-state-icon"><Scale className="w-6 h-6" /></div>
+              <p className="text-sm font-semibold text-slate-600">اختر تاريخاً لعرض ميزان المراجعة</p>
+            </div>
+          )}
         </div>
       </div>
-
-      {/* فلاتر */}
-      <Card className="mb-6">
-        <CardContent className="pt-6">
-          <div className="flex gap-4 items-end">
-            <div>
-              <label className="block text-sm font-medium mb-2">تاريخ التقرير</label>
-              <div className="relative">
-                <Calendar className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  type="date"
-                  value={asOfDate}
-                  onChange={(e) => setAsOfDate(e.target.value)}
-                  className="pr-10"
-                />
-              </div>
-            </div>
-            <Button onClick={fetchTrialBalance} disabled={loading}>
-              {loading ? 'جاري التحميل...' : 'عرض التقرير'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {loading ? (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-              <p className="mt-4 text-gray-500">جاري تحميل التقرير...</p>
-            </div>
-          </CardContent>
-        </Card>
-      ) : trialBalance ? (
-        <>
-          {/* معلومات التقرير */}
-          <Card className="mb-6">
-            <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="text-lg font-semibold">ميزان المراجعة</h3>
-                  <p className="text-gray-500">كتاب في: {new Date(trialBalance.asOfDate).toLocaleDateString('ar-EG')}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {trialBalance.isBalanced ? (
-                    <span className="flex items-center gap-2 text-green-600">
-                      <CheckCircle className="w-5 h-5" />
-                      متزن
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-2 text-red-600">
-                      <XCircle className="w-5 h-5" />
-                      غير متزن
-                    </span>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* جدول ميزان المراجعة */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="w-5 h-5" />
-                تفاصيل الأرصدة
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-right p-3 font-medium">الكود</th>
-                      <th className="text-right p-3 font-medium">اسم الحساب</th>
-                      <th className="text-right p-3 font-medium">النوع</th>
-                      <th className="text-right p-3 font-medium">مدين</th>
-                      <th className="text-right p-3 font-medium">دائن</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {trialBalance.accounts.map((account) => (
-                      <tr key={account.id} className="border-b hover:bg-gray-50">
-                        <td className="p-3 font-medium">{account.code}</td>
-                        <td className="p-3">{account.name}</td>
-                        <td className="p-3">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getAccountTypeColor(account.account_type)}`}>
-                            {getAccountTypeLabel(account.account_type)}
-                          </span>
-                        </td>
-                        <td className="p-3 text-left font-medium">
-                          {account.debit > 0 ? formatNumber(account.debit) : '-'}
-                        </td>
-                        <td className="p-3 text-left font-medium">
-                          {account.credit > 0 ? formatNumber(account.credit) : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-gray-50 font-bold">
-                      <td className="p-3" colSpan={3}>الإجمالي</td>
-                      <td className="p-3 text-left text-blue-600">{formatNumber(trialBalance.totalDebit)}</td>
-                      <td className="p-3 text-left text-red-600">{formatNumber(trialBalance.totalCredit)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* ملخص */}
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>ملخص ميزان المراجعة</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 bg-blue-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">إجمالي المدين</div>
-                  <div className="text-2xl font-bold text-blue-600">{formatNumber(trialBalance.totalDebit)}</div>
-                </div>
-                <div className="p-4 bg-red-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">إجمالي الدائن</div>
-                  <div className="text-2xl font-bold text-red-600">{formatNumber(trialBalance.totalCredit)}</div>
-                </div>
-                <div className="p-4 bg-green-50 rounded">
-                  <div className="text-sm text-gray-500 mb-1">الفرق</div>
-                  <div className={`text-2xl font-bold ${trialBalance.isBalanced ? 'text-green-600' : 'text-red-600'}`}>
-                    {formatNumber(Math.abs(trialBalance.totalDebit - trialBalance.totalCredit))}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </>
-      ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8 text-gray-500">
-              <Scale className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>اختر تاريخاً لعرض ميزان المراجعة</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+    </Layout>
   );
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute, transaction } from '@/lib/db';
+import { getDatabase } from '@/lib/db-sqlite';
 
 // الحصول على فاتورة شراء مع تفاصيلها
 export async function GET(
@@ -8,40 +9,48 @@ export async function GET(
 ) {
   try {
     const invoiceId = parseInt(params.id);
-    
-    // الحصول على بيانات الفاتورة
-    const invoice = await query(
-      `SELECT pi.*, s.name as supplier_name, w.name as warehouse_name
-       FROM purchase_invoices pi
-       LEFT JOIN suppliers s ON pi.supplier_id = s.id
-       LEFT JOIN warehouses w ON pi.warehouse_id = w.id
-       WHERE pi.id = ?`,
-      [invoiceId]
-    );
+    const db = getDatabase();
 
-    if (invoice.length === 0) {
+    // بيانات الفاتورة مع المورد والمخزن
+    const invoice = db.prepare(`
+      SELECT pi.*,
+             s.name    as supplier_name,
+             s.phone   as supplier_phone,
+             s.address as supplier_address,
+             s.tax_number as supplier_tax_number,
+             w.name    as warehouse_name
+      FROM purchase_invoices pi
+      LEFT JOIN suppliers s  ON pi.supplier_id  = s.id
+      LEFT JOIN warehouses w ON pi.warehouse_id = w.id
+      WHERE pi.id = ?
+    `).get(invoiceId) as any;
+
+    if (!invoice) {
       return NextResponse.json(
         { success: false, error: 'فاتورة الشراء غير موجودة' },
         { status: 404 }
       );
     }
 
-    // الحصول على تفاصيل الفاتورة
-    const details = await query(
-      `SELECT pid.*, p.name as product_name, p.code as product_code, u.name as unit_name
-       FROM purchase_invoice_details pid
-       LEFT JOIN products p ON pid.product_id = p.id
-       LEFT JOIN units u ON p.unit_id = u.id
-       WHERE pid.purchase_invoice_id = ?`,
-      [invoiceId]
-    );
+    // تفاصيل الأصناف
+    const details = db.prepare(`
+      SELECT pid.*,
+             p.name as product_name,
+             p.code as product_code,
+             u.name as unit_name
+      FROM purchase_invoice_details pid
+      LEFT JOIN products p ON pid.product_id = p.id
+      LEFT JOIN units    u ON p.unit_id       = u.id
+      WHERE pid.purchase_invoice_id = ?
+      ORDER BY pid.id
+    `).all(invoiceId);
 
-    return NextResponse.json({ 
-      success: true, 
-      data: { 
-        ...invoice[0], 
-        details 
-      } 
+    // بيانات الشركة
+    const company = db.prepare('SELECT * FROM company_data LIMIT 1').get();
+
+    return NextResponse.json({
+      success: true,
+      data: { ...invoice, details, company }
     });
   } catch (error) {
     console.error('خطأ في جلب فاتورة الشراء:', error);
@@ -60,9 +69,9 @@ export async function PUT(
   try {
     const invoiceId = parseInt(params.id);
     const body = await request.json();
-    const { 
-      invoice_date, supplier_id, warehouse_id, 
-      items, discount, tax_rate, notes, status 
+    const {
+      invoice_date, supplier_id, warehouse_id,
+      items, discount, tax_rate, notes, status
     } = body;
 
     // التحقق من حالة الفاتورة
@@ -95,11 +104,11 @@ export async function PUT(
           const itemDiscount = itemTotal * (item.discount / 100);
           const itemTax = (itemTotal - itemDiscount) * (item.tax_rate / 100);
           const itemFinalTotal = itemTotal - itemDiscount + itemTax;
-          
+
           subtotal += itemTotal;
           total_tax += itemTax;
           total += itemFinalTotal;
-          
+
           return {
             ...item,
             total: itemFinalTotal,

@@ -1,272 +1,177 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Layout } from '@/components/layout/layout';
-import { Users, Plus, Edit, Trash, Search, Phone, Mail, MapPin } from 'lucide-react';
+import { useToast } from '@/components/ui/toast';
+import { Users, Plus, Edit, Trash2, Search, Phone, Mail, MapPin, X, AlertCircle, TrendingUp } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface Customer {
-  id: number;
-  code: string;
-  name: string;
-  phone: string;
-  email: string;
-  address: string;
-  tax_number: string;
-  credit_limit: number;
-  current_balance: number;
-  status: string;
+  id: number; code: string; name: string; phone: string;
+  email: string; address: string; tax_number: string;
+  credit_limit: number; current_balance: number; status: string;
 }
 
+const fmt = (n: number) => n.toLocaleString('ar-EG', { minimumFractionDigits: 2 });
+
+const emptyForm = () => ({
+  code: '', name: '', phone: '', email: '', address: '',
+  tax_number: '', credit_limit: '0', current_balance: '0', status: 'active',
+});
+
 export default function CustomersPage() {
+  const { success, error: toastError } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [formData, setFormData] = useState({
-    code: '',
-    name: '',
-    phone: '',
-    email: '',
-    address: '',
-    tax_number: '',
-    credit_limit: '0',
-    current_balance: '0',
-    status: 'active'
-  });
+  const [search, setSearch] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [selected, setSelected] = useState<Customer | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm());
 
-  useEffect(() => {
-    loadCustomers();
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch('/api/customers');
+      const d = await r.json();
+      if (d.success) setCustomers(d.data);
+    } finally { setLoading(false); }
   }, []);
 
-  const loadCustomers = async () => {
-    try {
-      const response = await fetch('/api/customers');
-      const result = await response.json();
-      
-      if (result.success) {
-        setCustomers(result.data);
-      }
-    } catch (error) {
-      console.error('خطأ في جلب العملاء:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => { load(); }, [load]);
 
-  const filteredCustomers = customers.filter(customer =>
-    customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    customer.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    customer.phone?.includes(searchTerm) ||
-    customer.email?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filtered = customers.filter(c =>
+    c.name.toLowerCase().includes(search.toLowerCase()) ||
+    c.code.toLowerCase().includes(search.toLowerCase()) ||
+    c.phone?.includes(search)
   );
 
-  const handleDelete = async (customerId: number) => {
-    if (!confirm('هل أنت متأكد من حذف هذا العميل؟')) return;
-
-    try {
-      const response = await fetch(`/api/customers/${customerId}`, {
-        method: 'DELETE',
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        loadCustomers();
-      } else {
-        alert(result.error || 'حدث خطأ في الحذف');
-      }
-    } catch (error) {
-      alert('حدث خطأ في الاتصال');
-    }
-  };
-
-  const handleEdit = (customer: Customer) => {
-    setSelectedCustomer(customer);
-    setFormData({
-      code: customer.code || '',
-      name: customer.name || '',
-      phone: customer.phone || '',
-      email: customer.email || '',
-      address: customer.address || '',
-      tax_number: customer.tax_number || '',
-      credit_limit: customer.credit_limit?.toString() || '0',
-      current_balance: customer.current_balance?.toString() || '0',
-      status: customer.status || 'active'
-    });
-    setShowAddModal(true);
-  };
-
-  const handleOpenAddModal = () => {
-    setSelectedCustomer(null);
-    setFormData({
-      code: '',
-      name: '',
-      phone: '',
-      email: '',
-      address: '',
-      tax_number: '',
-      credit_limit: '0',
-      current_balance: '0',
-      status: 'active'
-    });
-    setShowAddModal(true);
-  };
-
-  const handleSubmit = async () => {
-    try {
-      const url = selectedCustomer 
-        ? `/api/customers/${selectedCustomer.id}`
-        : '/api/customers';
-      
-      const method = selectedCustomer ? 'PUT' : 'POST';
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          credit_limit: parseFloat(formData.credit_limit) || 0,
-          current_balance: parseFloat(formData.current_balance) || 0
-        })
-      });
-
-      if (response.ok) {
-        setShowAddModal(false);
-        loadCustomers();
-      } else {
-        const err = await response.json();
-        alert(err.error || 'حدث خطأ في الحفظ');
-      }
-    } catch (error) {
-      alert('حدث خطأ في الاتصال');
-    }
-  };
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-64">
-          <div className="text-gray-500">جاري التحميل...</div>
-        </div>
-      </Layout>
-    );
+  function openAdd() {
+    setSelected(null); setForm(emptyForm()); setShowModal(true);
   }
+  function openEdit(c: Customer) {
+    setSelected(c);
+    setForm({
+      code: c.code || '', name: c.name || '', phone: c.phone || '', email: c.email || '',
+      address: c.address || '', tax_number: c.tax_number || '',
+      credit_limit: c.credit_limit?.toString() || '0',
+      current_balance: c.current_balance?.toString() || '0', status: c.status || 'active'
+    });
+    setShowModal(true);
+  }
+
+  async function handleDelete(id: number) {
+    if (!confirm('هل تريد حذف هذا العميل؟')) return;
+    const r = await fetch(`/api/customers/${id}`, { method: 'DELETE' });
+    const d = await r.json();
+    if (d.success) { load(); success('تم الحذف', 'تم حذف العميل بنجاح'); }
+    else toastError('خطأ', d.error);
+  }
+
+  async function handleSave() {
+    if (!form.name.trim()) { toastError('خطأ', 'اسم العميل مطلوب'); return; }
+    setSaving(true);
+    try {
+      const url = selected ? `/api/customers/${selected.id}` : '/api/customers';
+      const r = await fetch(url, {
+        method: selected ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, credit_limit: parseFloat(form.credit_limit) || 0, current_balance: parseFloat(form.current_balance) || 0 }),
+      });
+      const d = await r.json();
+      if (d.success || r.ok) { setShowModal(false); load(); success(selected ? 'تم التحديث' : 'تم الإضافة', 'تمت العملية بنجاح'); }
+      else toastError('خطأ', d.error || 'حدث خطأ');
+    } finally { setSaving(false); }
+  }
+
+  const totalBalance = customers.reduce((s, c) => s + (c.current_balance || 0), 0);
+  const activeCount = customers.filter(c => c.status === 'active').length;
 
   return (
     <Layout>
-      <div className="space-y-6 animate-fade-in p-2">
-        <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-800">
-              <div className="bg-sky-100 p-2 rounded-xl">
-                <Users className="w-8 h-8 text-sky-600" />
-              </div>
-              <span className="text-gradient">إدارة العملاء</span>
-            </h1>
-            <p className="text-gray-500 mt-1 mr-14">إدارة بيانات العملاء وأرصدتهم</p>
-          </div>
-          <Button onClick={handleOpenAddModal} className="flex items-center gap-2 bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-600 hover:to-sky-700 shadow-md hover:shadow-lg transition-all rounded-xl px-6 py-5 h-auto text-base">
-            <Plus className="w-5 h-5 ml-1" />
-            إضافة عميل
-          </Button>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="إدارة العملاء"
+          description="متابعة بيانات العملاء وأرصدتهم"
+          icon={<Users className="w-5 h-5 text-sky-600" />}
+          iconBg="bg-sky-100"
+          actions={<Button onClick={openAdd}><Plus className="w-4 h-4" /> عميل جديد</Button>}
+        />
+
+        {/* stats */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            { label: 'إجمالي العملاء', value: customers.length, color: 'text-slate-700', bg: 'bg-slate-50' },
+            { label: 'عملاء نشطون', value: activeCount, color: 'text-emerald-700', bg: 'bg-emerald-50' },
+            { label: 'غير نشطين', value: customers.length - activeCount, color: 'text-rose-700', bg: 'bg-rose-50' },
+            { label: 'إجمالي الأرصدة', value: `${fmt(totalBalance)} ج.م`, color: 'text-blue-700', bg: 'bg-blue-50' },
+          ].map((s, i) => (
+            <div key={i} className={cn('rounded-2xl p-4 border border-slate-100 shadow-xs text-center', s.bg)}>
+              <p className={cn('text-2xl font-bold numeric', s.color)}>{s.value}</p>
+              <p className="text-xs text-slate-500 mt-1 font-medium">{s.label}</p>
+            </div>
+          ))}
         </div>
 
-        <Card className="card-premium overflow-hidden border-0">
-          <CardHeader className="bg-gray-50/50 border-b border-gray-100 py-4">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-              <CardTitle className="text-lg font-semibold text-gray-700 flex items-center gap-2">
-                <Users className="h-5 w-5 text-gray-400" />
-                قائمة العملاء
-              </CardTitle>
-              <div className="relative w-full md:w-auto">
-                <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-                <Input
-                  placeholder="ابحث بالاسم، الكود، الهاتف..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pr-10 w-full md:w-80 h-11 bg-white border-gray-200 rounded-xl shadow-sm focus:ring-sky-500 focus:border-sky-500 transition-all"
-                />
-              </div>
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-50">
+            <div className="relative">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                placeholder="بحث بالاسم أو الكود أو الهاتف..."
+                value={search} onChange={e => setSearch(e.target.value)}
+                className="h-9 pr-9 pl-4 w-72 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15 focus:bg-white transition-all"
+              />
             </div>
-          </CardHeader>
-          <CardContent className="p-0">
+            <span className="text-xs text-slate-400">{filtered.length} عميل</span>
+          </div>
+
+          {loading ? <TableSkeleton rows={6} cols={6} /> : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
-                <thead className="bg-gray-50/80 text-gray-600 font-medium">
+              <table className="data-table">
+                <thead>
                   <tr>
-                    <th className="px-6 py-4 rounded-tr-lg">الكود</th>
-                    <th className="px-6 py-4">اسم العميل</th>
-                    <th className="px-6 py-4">معلومات الاتصال</th>
-                    <th className="px-6 py-4">الرصيد الحالي</th>
-                    <th className="px-6 py-4">الحالة</th>
-                    <th className="px-6 py-4 rounded-tl-lg text-left">الإجراءات</th>
+                    <th>الكود</th><th>الاسم والعنوان</th><th>وسائل التواصل</th>
+                    <th>الرصيد الحالي</th><th>الحالة</th><th className="text-center">إجراءات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 bg-white">
-                  {filteredCustomers.map((customer) => (
-                    <tr key={customer.id} className="hover:bg-sky-50/30 transition-colors group">
-                      <td className="px-6 py-4 font-semibold text-gray-700">{customer.code}</td>
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-gray-800">{customer.name}</div>
-                        {customer.address && (
-                          <div className="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            {customer.address}
-                          </div>
-                        )}
+                <tbody>
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan={6}>
+                      <div className="empty-state py-12">
+                        <div className="empty-state-icon"><Users className="w-6 h-6" /></div>
+                        <p className="text-sm font-semibold text-slate-600">لا يوجد عملاء</p>
+                      </div>
+                    </td></tr>
+                  ) : filtered.map(c => (
+                    <tr key={c.id}>
+                      <td><span className="font-mono text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-lg">{c.code}</span></td>
+                      <td>
+                        <p className="font-bold text-slate-800">{c.name}</p>
+                        {c.address && <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5"><MapPin className="w-3 h-3" />{c.address}</p>}
                       </td>
-                      <td className="px-6 py-4">
+                      <td>
                         <div className="space-y-1">
-                          {customer.phone && (
-                            <div className="flex items-center gap-1 text-sm text-gray-600 bg-gray-50 px-2 py-1 rounded-md w-fit">
-                              <Phone className="h-3 w-3 text-sky-500" />
-                              <span dir="ltr">{customer.phone}</span>
-                            </div>
-                          )}
-                          {customer.email && (
-                            <div className="flex items-center gap-1 text-xs text-gray-500">
-                              <Mail className="h-3 w-3" />
-                              {customer.email}
-                            </div>
-                          )}
+                          {c.phone && <p className="text-xs flex items-center gap-1.5 text-slate-600"><Phone className="w-3 h-3 text-sky-500" /><span dir="ltr">{c.phone}</span></p>}
+                          {c.email && <p className="text-xs flex items-center gap-1.5 text-slate-400"><Mail className="w-3 h-3" />{c.email}</p>}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`font-bold text-base ${customer.current_balance > 0 ? 'text-emerald-600' : customer.current_balance < 0 ? 'text-rose-600' : 'text-gray-500'}`}>
-                          {customer.current_balance.toLocaleString()} ج.م
+                      <td>
+                        <span className={cn('font-bold text-base numeric', c.current_balance > 0 ? 'text-emerald-600' : c.current_balance < 0 ? 'text-rose-600' : 'text-slate-400')}>
+                          {fmt(c.current_balance)} ج.م
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-                          customer.status === 'active' 
-                            ? 'bg-emerald-50 text-emerald-600 border-emerald-200' 
-                            : 'bg-rose-50 text-rose-600 border-rose-200'
-                        }`}>
-                          {customer.status === 'active' ? 'نشط' : 'غير نشط'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex gap-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-blue-500 hover:bg-blue-50 hover:text-blue-700 h-8 w-8 p-0 rounded-lg shadow-sm border border-transparent hover:border-blue-200"
-                            onClick={() => handleEdit(customer)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-rose-500 hover:bg-rose-50 hover:text-rose-700 h-8 w-8 p-0 rounded-lg shadow-sm border border-transparent hover:border-rose-200"
-                            onClick={() => handleDelete(customer.id)}
-                          >
-                            <Trash className="h-4 w-4" />
-                          </Button>
+                      <td><Badge variant={c.status === 'active' ? 'success' : 'danger'} dot>{c.status === 'active' ? 'نشط' : 'غير نشط'}</Badge></td>
+                      <td>
+                        <div className="flex items-center justify-center gap-1">
+                          <Button variant="ghost" size="icon-sm" onClick={() => openEdit(c)}><Edit className="w-3.5 h-3.5 text-amber-500" /></Button>
+                          <Button variant="ghost-destructive" size="icon-sm" onClick={() => handleDelete(c.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
                         </div>
                       </td>
                     </tr>
@@ -274,122 +179,41 @@ export default function CustomersPage() {
                 </tbody>
               </table>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* نافذة الإضافة/التعديل */}
-        {showAddModal && (
-          <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4">
-            <Card className="w-full max-w-2xl shadow-2xl border-0 overflow-hidden rounded-2xl animate-slide-in">
-              <CardHeader className="bg-gradient-to-r from-sky-500 to-sky-600 text-white p-6">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <Users className="w-5 h-5" />
-                  {selectedCustomer ? 'تعديل بيانات العميل' : 'إضافة عميل جديد'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-6 bg-gray-50 max-h-[75vh] overflow-y-auto custom-scrollbar">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">كود العميل</label>
-                    <Input
-                      value={formData.code}
-                      onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                      placeholder="كود مميز للعميل"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">اسم العميل</label>
-                    <Input
-                      value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="اسم العميل الكامل"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">رقم الهاتف</label>
-                    <Input
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="رقم الهاتف"
-                      className="bg-white rounded-xl h-11 border-gray-200 ltr"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">البريد الإلكتروني</label>
-                    <Input
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="example@domain.com"
-                      className="bg-white rounded-xl h-11 border-gray-200 ltr"
-                    />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-sm font-semibold text-gray-700">العنوان</label>
-                    <Input
-                      value={formData.address}
-                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                      placeholder="العنوان بالكامل"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الرقم الضريبي</label>
-                    <Input
-                      value={formData.tax_number}
-                      onChange={(e) => setFormData({ ...formData, tax_number: e.target.value })}
-                      placeholder="الرقم الضريبي"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الحد الائتماني</label>
-                    <Input
-                      type="number"
-                      value={formData.credit_limit}
-                      onChange={(e) => setFormData({ ...formData, credit_limit: e.target.value })}
-                      placeholder="0.00"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الرصيد الافتتاحي</label>
-                    <Input
-                      type="number"
-                      value={formData.current_balance}
-                      onChange={(e) => setFormData({ ...formData, current_balance: e.target.value })}
-                      placeholder="0.00"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                      disabled={!!selectedCustomer} // الرصيد الافتتاحي يحدد عند الإنشاء فقط
-                    />
-                  </div>
-                  <div className="flex items-center gap-3 bg-white p-4 rounded-xl border border-gray-200 mt-2">
-                    <input
-                      type="checkbox"
-                      id="isActiveCustomer"
-                      checked={formData.status === 'active'}
-                      onChange={(e) => setFormData({ ...formData, status: e.target.checked ? 'active' : 'inactive' })}
-                      className="w-5 h-5 text-sky-600 rounded focus:ring-sky-500 border-gray-300"
-                    />
-                    <label htmlFor="isActiveCustomer" className="text-sm font-bold text-gray-700 cursor-pointer">
-                      عميل نشط
-                    </label>
-                  </div>
-                </div>
-                <div className="flex gap-3 justify-end mt-8 pt-6 border-t border-gray-200">
-                  <Button variant="outline" onClick={() => setShowAddModal(false)} className="rounded-xl px-6 h-11 font-medium text-gray-600 bg-white">
-                    إلغاء
-                  </Button>
-                  <Button onClick={handleSubmit} className="rounded-xl px-8 h-11 font-medium bg-sky-600 hover:bg-sky-700 text-white shadow-md shadow-sky-200">
-                    {selectedCustomer ? 'تحديث العميل' : 'إضافة العميل'}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {/* Modal */}
+      {showModal && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowModal(false)}>
+          <div className="modal-panel max-w-xl">
+            <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-l from-sky-600 to-sky-500 text-white">
+              <h2 className="font-bold text-lg flex items-center gap-2"><Users className="w-5 h-5" />{selected ? 'تعديل بيانات العميل' : 'إضافة عميل جديد'}</h2>
+              <button onClick={() => setShowModal(false)} className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition-colors"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الكود</label><Input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className="bg-white" placeholder="CUS-001" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الاسم *</label><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="bg-white" placeholder="اسم العميل" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الهاتف</label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="bg-white ltr" placeholder="01xxxxxxxxx" dir="ltr" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">البريد الإلكتروني</label><Input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="bg-white ltr" placeholder="example@email.com" dir="ltr" /></div>
+                <div className="space-y-1.5 col-span-2"><label className="text-xs font-semibold text-slate-600">العنوان</label><Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} className="bg-white" placeholder="العنوان" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الرقم الضريبي</label><Input value={form.tax_number} onChange={e => setForm({ ...form, tax_number: e.target.value })} className="bg-white" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الحد الائتماني</label><Input type="number" value={form.credit_limit} onChange={e => setForm({ ...form, credit_limit: e.target.value })} className="bg-white" /></div>
+                {!selected && <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الرصيد الافتتاحي</label><Input type="number" value={form.current_balance} onChange={e => setForm({ ...form, current_balance: e.target.value })} className="bg-white" /></div>}
+                <div className="flex items-center gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                  <input type="checkbox" id="cust-active" checked={form.status === 'active'} onChange={e => setForm({ ...form, status: e.target.checked ? 'active' : 'inactive' })} className="w-4 h-4 text-sky-600 rounded" />
+                  <label htmlFor="cust-active" className="text-sm font-semibold text-slate-700 cursor-pointer">عميل نشط</label>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-white">
+              <Button variant="outline" onClick={() => setShowModal(false)}>إلغاء</Button>
+              <Button onClick={handleSave} loading={saving}>{selected ? 'تحديث' : 'إضافة'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

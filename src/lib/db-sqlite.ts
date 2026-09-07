@@ -2,118 +2,96 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 
-let db: Database.Database | null = null;
+// ─── تحديد مسار قاعدة البيانات ───────────────────────────────────────────
+function getDbPath(): string {
+  const isElectron =
+    typeof process !== 'undefined' &&
+    process.versions &&
+    !!(process.versions as any).electron;
 
-export function getDatabase(): Database.Database {
-  if (!db) {
-    // تحديد مسار قاعدة البيانات
-    // في بيئة الإنتاج، نستخدم مجلد بيانات المستخدم
-    // في بيئة التطوير، نستخدم مجلد المشروع
-    let dbPath: string;
-    
-    // تحقق إذا كنا في بيئة Electron
-    const isElectron = typeof process !== 'undefined' && process.versions && process.versions.electron;
-    
-    if (isElectron && process.env.NODE_ENV === 'production') {
-      // استيراد electron فقط في بيئة Electron
-      const { app } = require('electron');
-      const userDataPath = app.getPath('userData');
-      const dataDir = path.join(userDataPath, 'data');
-      
-      // إنشاء مجلد البيانات إذا لم يكن موجوداً
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
-      
-      dbPath = path.join(dataDir, 'accounting_system.db');
-    } else {
-      // في بيئة التطوير أو web
-      const projectRoot = process.cwd();
-      const dataDir = path.join(projectRoot, 'data');
-      
-      // إنشاء مجلد البيانات إذا لم يكن موجوداً
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
-      
-      dbPath = path.join(dataDir, 'accounting_system.db');
-    }
-    
-    console.log('Database path:', dbPath);
-    
-    // إنشاء أو فتح قاعدة البيانات
-    db = new Database(dbPath);
-    
-    // تفعيل قيود المفاتيح الأجنبية
-    db.pragma('foreign_keys = ON');
-    
-    // تفعيل WAL mode للأداء الأفضل
-    db.pragma('journal_mode = WAL');
-    
-    console.log('Database connected successfully');
+  if (isElectron && process.env.NODE_ENV === 'production') {
+    const { app } = require('electron');
+    const dataDir = path.join(app.getPath('userData'), 'data');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    return path.join(dataDir, 'accounting_system.db');
   }
-  
-  return db;
+
+  const dataDir = path.join(process.cwd(), 'data');
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  return path.join(dataDir, 'accounting_system.db');
 }
 
+// ─── Singleton للـ connection ─────────────────────────────────────────────
+// Next.js في dev mode بيعمل Hot Reload وبيفقد الـ module cache،
+// فنحفظ الـ connection في global عشان يتشارك بين كل الـ reloads.
+const GLOBAL_KEY = '__better_sqlite3_db__';
+declare const globalThis: any;
+
+function openConnection(): Database.Database {
+  const dbPath = getDbPath();
+  const conn = new Database(dbPath, {
+    // timeout قبل إطلاق SQLITE_BUSY بدل disk I/O error
+    timeout: 15000,
+  });
+
+  conn.pragma('journal_mode = WAL');
+  conn.pragma('foreign_keys = ON');
+  conn.pragma('busy_timeout = 15000');
+  conn.pragma('synchronous = NORMAL');
+  conn.pragma('cache_size = -64000');   // 64 MB cache
+  conn.pragma('temp_store = MEMORY');
+
+  // WAL checkpoint تلقائي لمنع تراكم ملف WAL
+  conn.pragma('wal_autocheckpoint = 1000');
+
+  return conn;
+}
+
+export function getDatabase(): Database.Database {
+  if (!globalThis[GLOBAL_KEY] || !globalThis[GLOBAL_KEY].open) {
+    globalThis[GLOBAL_KEY] = openConnection();
+  }
+  return globalThis[GLOBAL_KEY];
+}
+
+// ─── Helper functions ─────────────────────────────────────────────────────
 export function query<T = any>(sql: string, params: any[] = []): T[] {
-  const start = Date.now();
   try {
-    const database = getDatabase();
-    const stmt = database.prepare(sql);
-    const result = stmt.all(...params) as T[];
-    const duration = Date.now() - start;
-    console.log('Executed query', { sql, duration, rows: result.length });
-    return result;
+    return getDatabase().prepare(sql).all(...params) as T[];
   } catch (error) {
-    console.error('Database query error:', error);
+    console.error('DB query error:', error);
     throw error;
   }
 }
 
 export function queryOne<T = any>(sql: string, params: any[] = []): T | null {
-  const start = Date.now();
   try {
-    const database = getDatabase();
-    const stmt = database.prepare(sql);
-    const result = stmt.get(...params) as T | undefined;
-    const duration = Date.now() - start;
-    console.log('Executed query (one)', { sql, duration, found: !!result });
-    return result || null;
+    return (getDatabase().prepare(sql).get(...params) as T) ?? null;
   } catch (error) {
-    console.error('Database query error:', error);
+    console.error('DB queryOne error:', error);
     throw error;
   }
 }
 
 export function execute(sql: string, params: any[] = []): Database.RunResult {
-  const start = Date.now();
   try {
-    const database = getDatabase();
-    const stmt = database.prepare(sql);
-    const result = stmt.run(...params);
-    const duration = Date.now() - start;
-    console.log('Executed statement', { sql, duration, changes: result.changes });
-    return result;
+    return getDatabase().prepare(sql).run(...params);
   } catch (error) {
-    console.error('Database execute error:', error);
+    console.error('DB execute error:', error);
     throw error;
   }
 }
 
 export function transaction<T>(callback: () => T): T {
-  const database = getDatabase();
-  const transaction = database.transaction(callback);
-  return transaction();
+  return getDatabase().transaction(callback)();
 }
 
 export function closeDatabase(): void {
-  if (db) {
-    db.close();
-    db = null;
-    console.log('Database closed');
+  if (globalThis[GLOBAL_KEY]?.open) {
+    globalThis[GLOBAL_KEY].close();
+    globalThis[GLOBAL_KEY] = null;
   }
 }
 
-// تصدير الدوال الحالية للتوافق مع الكود القديم
+// للتوافق مع الكود القديم
 export { query as queryRaw, execute as executeRaw };

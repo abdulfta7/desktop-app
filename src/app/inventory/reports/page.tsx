@@ -77,7 +77,7 @@ export default function InventoryReportsPage() {
     try {
       const response = await fetch('/api/warehouses');
       const data = await response.json();
-      setWarehouses(data);
+      setWarehouses(data.success ? data.data : (Array.isArray(data) ? data : []));
     } catch (error) {
       console.error('Error fetching warehouses:', error);
     }

@@ -1,70 +1,33 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState, useEffect, useCallback } from 'react';
 import { Layout } from '@/components/layout/layout';
 import {
-  TrendingUp,
-  ShoppingCart,
-  Package,
-  DollarSign,
-  Users,
-  Building2,
-  Wallet,
-  ArrowUpRight,
-  ArrowDownRight,
-  Loader2
+  TrendingUp, ShoppingCart, Package, DollarSign, Users,
+  Building2, Wallet, ArrowUpRight, ArrowDownRight,
+  RefreshCw, CreditCard, BarChart3, Activity,
+  ShoppingBag, AlertCircle
 } from 'lucide-react';
+import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import { AlertsWidget } from '@/components/ui/alerts-widget';
+import {
+  AreaChart, Area, BarChart, Bar, XAxis, YAxis,
+  CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell
+} from 'recharts';
 
-const formatNumber = (num: number) => {
-  return new Intl.NumberFormat('ar-EG', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(num);
-};
-
-const formatCurrency = (num: number) => {
-  return `${formatNumber(num)} ج.م`;
-};
-
-const getOperationTypeLabel = (type: string) => {
-  const labels: { [key: string]: string } = {
-    'sales': 'فاتورة بيع',
-    'purchases': 'فاتورة شراء',
-    'expenses': 'مصروف'
-  };
-  return labels[type] || type;
-};
-
-const getOperationTypeColor = (type: string) => {
-  const colors: { [key: string]: string } = {
-    'sales': 'text-emerald-600',
-    'purchases': 'text-blue-600',
-    'expenses': 'text-rose-600'
-  };
-  return colors[type] || 'text-gray-600';
-};
-
-const getOperationTypeBgColor = (type: string) => {
-  const colors: { [key: string]: string } = {
-    'sales': 'bg-emerald-100',
-    'purchases': 'bg-blue-100',
-    'expenses': 'bg-rose-100'
-  };
-  return colors[type] || 'bg-gray-100';
-};
-
-const getOperationTypeIcon = (type: string) => {
-  const icons: { [key: string]: any } = {
-    'sales': <TrendingUp className="h-5 w-5 text-emerald-600" />,
-    'purchases': <ShoppingCart className="h-5 w-5 text-blue-600" />,
-    'expenses': <DollarSign className="h-5 w-5 text-rose-600" />
-  };
-  return icons[type] || <Package className="h-5 w-5 text-gray-600" />;
-};
+/* ─── Types ──────────────────────────────────── */
+interface MonthlyData {
+  month: string;
+  sales: number;
+  purchases: number;
+  expenses: number;
+  profit: number;
+}
 
 interface DashboardStats {
   totalSales: number;
+  totalSalesReturns: number;
   totalPurchases: number;
   totalExpenses: number;
   netProfit: number;
@@ -78,400 +41,457 @@ interface DashboardStats {
   salesChange: number;
   purchasesChange: number;
   expensesChange: number;
-  recentOperations: Array<{
-    id: number;
-    type: string;
-    date: string;
-    amount: number;
-    description: string;
-  }>;
+  recentOperations: RecentOp[];
+  monthlyChartData: MonthlyData[];
 }
 
+interface RecentOp {
+  id: number;
+  type: 'sales' | 'purchases' | 'expenses';
+  date: string;
+  amount: number;
+  description: string;
+}
+
+type Period = 'today' | 'week' | 'month' | 'all';
+
+/* ─── Helpers ────────────────────────────────── */
+const fmt = (n: number) =>
+  new Intl.NumberFormat('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+const fmtCur = (n: number) => `${fmt(n)} ج.م`;
+
+const OP_META = {
+  sales: { label: 'فاتورة بيع', color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-100', Icon: TrendingUp },
+  purchases: { label: 'فاتورة شراء', color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100', Icon: ShoppingCart },
+  expenses: { label: 'مصروف', color: 'text-rose-600', bg: 'bg-rose-50', border: 'border-rose-100', Icon: DollarSign },
+};
+
+/* ─── Skeleton ───────────────────────────────── */
+function StatSkeleton() {
+  return (
+    <div className="bg-white rounded-2xl p-5 border border-slate-100 space-y-4 animate-pulse">
+      <div className="flex justify-between">
+        <div className="space-y-2 flex-1">
+          <div className="skeleton skeleton-text w-24" />
+          <div className="skeleton skeleton-title w-32" />
+        </div>
+        <div className="skeleton skeleton-circle w-12 h-12" />
+      </div>
+      <div className="skeleton skeleton-text w-20" />
+    </div>
+  );
+}
+
+/* ─── Stat Card ──────────────────────────────── */
+interface StatCardProps {
+  title: string;
+  value: string;
+  change?: number;
+  changeLabel?: string;
+  icon: React.ElementType;
+  colorClass: string;
+  bgClass: string;
+  href?: string;
+  delay?: number;
+}
+
+function StatCard({ title, value, change, changeLabel, icon: Icon, colorClass, bgClass, href, delay = 0 }: StatCardProps) {
+  const isPositive = change === undefined ? true : change >= 0;
+  const ChangeIcon = isPositive ? ArrowUpRight : ArrowDownRight;
+
+  const inner = (
+    <div
+      className="group bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-0.5 cursor-default animate-fade-up"
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <div className="flex items-start justify-between mb-4">
+        <div className="min-w-0 flex-1 ml-3">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">{title}</p>
+          <p className="text-2xl font-bold text-slate-800 numeric leading-tight">{value}</p>
+        </div>
+        <div className={cn('flex items-center justify-center w-11 h-11 rounded-xl shrink-0', bgClass)}>
+          <Icon className={cn('w-5 h-5', colorClass)} />
+        </div>
+      </div>
+
+      {change !== undefined && (
+        <div className="flex items-center gap-1.5">
+          <span className={cn(
+            'inline-flex items-center gap-0.5 text-xs font-semibold px-1.5 py-0.5 rounded-lg',
+            isPositive ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+          )}>
+            <ChangeIcon className="w-3 h-3" />
+            {Math.abs(change).toFixed(1)}%
+          </span>
+          <span className="text-xs text-slate-400">{changeLabel ?? 'عن الفترة السابقة'}</span>
+        </div>
+      )}
+    </div>
+  );
+
+  return href ? <Link href={href} className="block">{inner}</Link> : inner;
+}
+
+/* ─── Period Tabs ────────────────────────────── */
+const PERIODS: { label: string; value: Period }[] = [
+  { label: 'اليوم', value: 'today' },
+  { label: 'الأسبوع', value: 'week' },
+  { label: 'الشهر', value: 'month' },
+  { label: 'الكل', value: 'all' },
+];
+
+/* ═══════════════════════════════════════════════
+   Main Page
+   ═══════════════════════════════════════════════ */
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [period, setPeriod] = useState<Period>('month');
 
-  useEffect(() => {
-    fetchStats();
-    // إعداد تحديث تلقائي كل 3 ثوانٍ
-    const intervalId = setInterval(() => {
-      fetchStats(false);
-    }, 3000);
-
-    return () => clearInterval(intervalId);
-  }, []);
-
-  const fetchStats = async (showLoading = true) => {
-    if (showLoading && !stats) {
-      setLoading(true);
-    }
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true); else setRefreshing(true);
     try {
-      const startTime = Date.now();
-      const response = await fetch('/api/dashboard/stats', { 
-        cache: 'no-store',
-        headers: {
-          'Pragma': 'no-cache'
-        }
-      });
-      const data = await response.json();
-      console.log('Dashboard stats loaded in:', Date.now() - startTime, 'ms');
+      const res = await fetch(`/api/dashboard/stats?period=${period}`, { cache: 'no-store' });
+      const data = await res.json();
       setStats(data);
-    } catch (error) {
-      console.error('Error fetching stats:', error);
-      if (!stats) setStats(null); // Set to null on error to avoid infinite loading
-    } finally {
-      setLoading(false);
-    }
-  };
+    } catch { /* ignore */ }
+    finally { setLoading(false); setRefreshing(false); }
+  }, [period]);
 
-  const formatNumber = (num: number) => {
-    return new Intl.NumberFormat('ar-EG', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(num);
-  };
+  useEffect(() => { load(); }, [load]);
 
-  const formatCurrency = (num: number) => {
-    return `${formatNumber(num)} ج.م`;
-  };
+  // Refresh every 60s (not 3s)
+  useEffect(() => {
+    const id = setInterval(() => load(true), 60_000);
+    return () => clearInterval(id);
+  }, [load]);
 
-  const getStatsArray = () => {
-    if (!stats) return [];
-
-    return [
-      {
-        title: 'إجمالي المبيعات',
-        value: formatCurrency(stats.totalSales ?? 0),
-        change: stats.salesChange !== undefined && stats.salesChange !== null 
-          ? `${stats.salesChange >= 0 ? '+' : ''}${stats.salesChange.toFixed(1)}%` 
-          : '',
-        icon: TrendingUp,
-        gradient: 'from-blue-500 to-blue-600',
-        bgColor: 'bg-blue-50',
-        textColor: 'text-blue-600',
-      },
-      {
-        title: 'إجمالي المشتريات',
-        value: formatCurrency(stats.totalPurchases ?? 0),
-        change: stats.purchasesChange !== undefined && stats.purchasesChange !== null 
-          ? `${stats.purchasesChange >= 0 ? '+' : ''}${stats.purchasesChange.toFixed(1)}%` 
-          : '',
-        icon: ShoppingCart,
-        gradient: 'from-emerald-500 to-emerald-600',
-        bgColor: 'bg-emerald-50',
-        textColor: 'text-emerald-600',
-      },
-      {
-        title: 'إجمالي المصروفات',
-        value: formatCurrency(stats.totalExpenses ?? 0),
-        change: stats.expensesChange !== undefined && stats.expensesChange !== null 
-          ? `${stats.expensesChange >= 0 ? '+' : ''}${stats.expensesChange.toFixed(1)}%` 
-          : '',
-        icon: DollarSign,
-        gradient: 'from-rose-500 to-rose-600',
-        bgColor: 'bg-rose-50',
-        textColor: 'text-rose-600',
-      },
-      {
-        title: 'صافي الأرباح',
-        value: formatCurrency(stats.netProfit ?? 0),
-        change: (stats.netProfit ?? 0) >= 0 ? '+' : '',
-        icon: Wallet,
-        gradient: 'from-violet-500 to-violet-600',
-        bgColor: 'bg-violet-50',
-        textColor: 'text-violet-600',
-      },
-      {
-        title: 'رصيد الخزينة',
-        value: formatCurrency(stats.cashBalance ?? 0),
-        change: '',
-        icon: DollarSign,
-        gradient: 'from-amber-500 to-amber-600',
-        bgColor: 'bg-amber-50',
-        textColor: 'text-amber-600',
-      },
-      {
-        title: 'رصيد البنوك',
-        value: formatCurrency(stats.bankBalance ?? 0),
-        change: '',
-        icon: Building2,
-        gradient: 'from-cyan-500 to-cyan-600',
-        bgColor: 'bg-cyan-50',
-        textColor: 'text-cyan-600',
-      },
-      {
-        title: 'إجمالي العملاء',
-        value: (stats.totalCustomers ?? 0).toString(),
-        change: '',
-        icon: Users,
-        gradient: 'from-indigo-500 to-indigo-600',
-        bgColor: 'bg-indigo-50',
-        textColor: 'text-indigo-600',
-      },
-      {
-        title: 'إجمالي الموردين',
-        value: (stats.totalSuppliers ?? 0).toString(),
-        change: '',
-        icon: Building2,
-        gradient: 'from-teal-500 to-teal-600',
-        bgColor: 'bg-teal-50',
-        textColor: 'text-teal-600',
-      },
-      {
-        title: 'قيمة المخزون',
-        value: formatCurrency(stats.inventoryValue ?? 0),
-        change: '',
-        icon: Package,
-        gradient: 'from-pink-500 to-pink-600',
-        bgColor: 'bg-pink-50',
-        textColor: 'text-pink-600',
-      },
-      {
-        title: 'المبالغ المستحقة على العملاء',
-        value: formatCurrency(stats.customerReceivables ?? 0),
-        change: '',
-        icon: ArrowUpRight,
-        gradient: 'from-orange-500 to-orange-600',
-        bgColor: 'bg-orange-50',
-        textColor: 'text-orange-600',
-      },
-      {
-        title: 'المبالغ المستحقة للموردين',
-        value: formatCurrency(stats.supplierPayables ?? 0),
-        change: '',
-        icon: ArrowDownRight,
-        gradient: 'from-slate-500 to-slate-600',
-        bgColor: 'bg-slate-50',
-        textColor: 'text-slate-600',
-      },
-    ];
-  };
-
-  const statsArray = getStatsArray();
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-screen">
-          <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-      </Layout>
-    );
-  }
-
-  const getOperationTypeLabel = (type: string) => {
-    const labels: { [key: string]: string } = {
-      'sales': 'فاتورة بيع',
-      'purchases': 'فاتورة شراء',
-      'expenses': 'مصروف'
-    };
-    return labels[type] || type;
-  };
-
-  const getOperationTypeColor = (type: string) => {
-    const colors: { [key: string]: string } = {
-      'sales': 'text-emerald-600',
-      'purchases': 'text-blue-600',
-      'expenses': 'text-rose-600'
-    };
-    return colors[type] || 'text-gray-600';
-  };
-
-  const getOperationTypeBgColor = (type: string) => {
-    const colors: { [key: string]: string } = {
-      'sales': 'bg-emerald-100',
-      'purchases': 'bg-blue-100',
-      'expenses': 'bg-rose-100'
-    };
-    return colors[type] || 'bg-gray-100';
-  };
-
-  const getOperationTypeIcon = (type: string) => {
-    const icons: { [key: string]: any } = {
-      'sales': <TrendingUp className="h-5 w-5 text-emerald-600" />,
-      'purchases': <ShoppingCart className="h-5 w-5 text-blue-600" />,
-      'expenses': <DollarSign className="h-5 w-5 text-rose-600" />
-    };
-    return icons[type] || <Package className="h-5 w-5 text-gray-600" />;
-  };
+  /* ─── KPI grid config ─── */
+  const kpiCards = stats ? [
+    {
+      title: 'إجمالي المبيعات', value: fmtCur(stats.totalSales),
+      change: stats.salesChange, icon: TrendingUp,
+      colorClass: 'text-blue-600', bgClass: 'bg-blue-50',
+      href: '/sales',
+    },
+    {
+      title: 'إجمالي المشتريات', value: fmtCur(stats.totalPurchases),
+      change: stats.purchasesChange, icon: ShoppingCart,
+      colorClass: 'text-indigo-600', bgClass: 'bg-indigo-50',
+      href: '/purchases',
+    },
+    {
+      title: 'إجمالي المصروفات', value: fmtCur(stats.totalExpenses),
+      change: stats.expensesChange, icon: DollarSign,
+      colorClass: 'text-rose-600', bgClass: 'bg-rose-50',
+      href: '/expenses',
+    },
+    {
+      title: 'صافي الربح', value: fmtCur(stats.netProfit),
+      icon: BarChart3,
+      colorClass: stats.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600',
+      bgClass: stats.netProfit >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
+    },
+    {
+      title: 'رصيد الخزينة', value: fmtCur(stats.cashBalance),
+      icon: Wallet,
+      colorClass: 'text-amber-600', bgClass: 'bg-amber-50',
+      href: '/cash-accounts',
+    },
+    {
+      title: 'رصيد البنوك', value: fmtCur(stats.bankBalance),
+      icon: CreditCard,
+      colorClass: 'text-cyan-600', bgClass: 'bg-cyan-50',
+      href: '/bank-accounts',
+    },
+    {
+      title: 'مستحقات العملاء', value: fmtCur(stats.customerReceivables),
+      icon: ArrowUpRight,
+      colorClass: 'text-orange-600', bgClass: 'bg-orange-50',
+      href: '/customers',
+    },
+    {
+      title: 'مستحقات الموردين', value: fmtCur(stats.supplierPayables),
+      icon: ArrowDownRight,
+      colorClass: 'text-purple-600', bgClass: 'bg-purple-50',
+      href: '/suppliers',
+    },
+  ] : [];
 
   return (
     <Layout>
-      <div className="space-y-6 p-2">
-        {/* Header Section */}
-        <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100 animate-fade-in">
+      <div className="space-y-6 animate-fade-up">
+
+        {/* ─── Top Bar ─── */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-800">
-              <div className="bg-primary-100 p-2 rounded-xl shadow-sm">
-                <TrendingUp className="w-8 h-8 text-primary-600" />
-              </div>
-              <span className="text-gradient">لوحة التحكم</span>
-            </h1>
-            <p className="text-gray-500 mt-1 mr-14 font-medium">نظرة عامة على أداء الشركة والإحصائيات المالية</p>
+            <h1 className="text-xl font-bold text-slate-800">مرحباً 👋 — لوحة التحكم</h1>
+            <p className="text-sm text-slate-500 mt-0.5">نظرة شاملة على أداء الشركة</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {/* Period tabs */}
+            <div className="tab-group">
+              {PERIODS.map(p => (
+                <button
+                  key={p.value}
+                  onClick={() => setPeriod(p.value)}
+                  className={cn('tab-item', period === p.value && 'active')}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {/* Refresh */}
+            <button
+              onClick={() => load(true)}
+              disabled={refreshing}
+              className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-xs hover:shadow-sm transition-all"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
+              <span className="hidden sm:inline">تحديث</span>
+            </button>
           </div>
         </div>
 
-        {/* إحصائيات البطاقات / Statistics Cards */}
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {statsArray.map((stat, index) => (
-            <Card key={stat.title} className="card-premium animate-slide-in" style={{ animationDelay: `${index * 50}ms` }}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                <CardTitle className="text-sm font-semibold text-gray-700">
-                  {stat.title}
-                </CardTitle>
-                <div className={`rounded-xl p-3 bg-gradient-to-br ${stat.gradient} shadow-md group-hover:scale-110 transition-transform duration-300`}>
-                  <stat.icon className="h-5 w-5 text-white" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-gray-900 mb-2">{stat.value}</div>
-                {stat.change && (
-                  <p className="text-sm font-medium">
-                    <span className={stat.change.startsWith('+') ? 'text-emerald-600' : 'text-rose-600'}>
-                      {stat.change}
-                    </span>{' '}
-                    <span className="text-gray-500">عن الشهر الماضي</span>
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        {/* ─── Alerts Widget ─── */}
+        <AlertsWidget />
 
-        {/* رسوم بيانية بسيطة باستخدام CSS / Simple CSS Charts */}
-        <div className="grid gap-6 md:grid-cols-2">
-          <Card className="card-premium">
-            <CardHeader className="bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-t-xl p-5">
-              <CardTitle className="text-white text-lg">المبيعات والأرباح</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <div className="space-y-6">
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">المبيعات</span>
-                    <span className="text-sm font-bold text-emerald-600">{formatCurrency(stats?.totalSales || 0)}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className="bg-gradient-to-r from-emerald-400 to-emerald-600 h-3 rounded-full shadow-sm transition-all duration-500" 
-                      style={{ width: `${Math.min((stats?.totalSales || 0) / Math.max(stats?.totalSales || 1, stats?.totalPurchases || 1) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">المشتريات</span>
-                    <span className="text-sm font-bold text-blue-600">{formatCurrency(stats?.totalPurchases || 0)}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className="bg-gradient-to-r from-blue-400 to-blue-600 h-3 rounded-full shadow-sm transition-all duration-500" 
-                      style={{ width: `${Math.min((stats?.totalPurchases || 0) / Math.max(stats?.totalSales || 1, stats?.totalPurchases || 1) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">صافي الأرباح</span>
-                    <span className={`text-sm font-bold ${(stats?.netProfit ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(stats?.netProfit ?? 0)}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className={`bg-gradient-to-r ${(stats?.netProfit ?? 0) >= 0 ? 'from-emerald-400 to-emerald-600' : 'from-rose-400 to-rose-600'} h-3 rounded-full shadow-sm transition-all duration-500`} 
-                      style={{ width: `${Math.min(Math.abs(stats?.netProfit ?? 0) / Math.max(stats?.totalSales ?? 1, 1) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
+        {/* ─── KPI Cards ─── */}
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, i) => <StatSkeleton key={i} />)}
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {kpiCards.map((c, i) => (
+              <StatCard key={c.title} {...c} delay={i * 60} />
+            ))}
+          </div>
+        )}
+
+        {/* ─── Middle row ─── */}
+        <div className="grid gap-6 lg:grid-cols-3">
+
+          {/* Performance chart - recharts AreaChart */}
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm p-6 animate-fade-up delay-200">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="font-bold text-slate-800">الأداء المالي — آخر 6 أشهر</h3>
+                <p className="text-xs text-slate-400 mt-0.5">المبيعات والمشتريات والمصروفات</p>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="card-premium">
-            <CardHeader className="bg-gradient-to-r from-violet-500 to-violet-600 text-white rounded-t-xl p-5">
-              <CardTitle className="text-white text-lg">المشتريات والمصروفات</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <div className="space-y-6">
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">المشتريات</span>
-                    <span className="text-sm font-bold text-blue-600">{formatCurrency(stats?.totalPurchases || 0)}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className="bg-gradient-to-r from-blue-400 to-blue-600 h-3 rounded-full shadow-sm transition-all duration-500" 
-                      style={{ width: `${Math.min((stats?.totalPurchases || 0) / Math.max(stats?.totalPurchases || 1, stats?.totalExpenses || 1) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">المصروفات</span>
-                    <span className="text-sm font-bold text-rose-600">{formatCurrency(stats?.totalExpenses || 0)}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className="bg-gradient-to-r from-rose-400 to-rose-600 h-3 rounded-full shadow-sm transition-all duration-500" 
-                      style={{ width: `${Math.min((stats?.totalExpenses || 0) / Math.max(stats?.totalPurchases || 1, stats?.totalExpenses || 1) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between mb-3">
-                    <span className="text-sm font-semibold text-gray-700">إجمالي التكاليف</span>
-                    <span className="text-sm font-bold text-amber-600">{formatCurrency((stats?.totalPurchases || 0) + (stats?.totalExpenses || 0))}</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-3 shadow-inner">
-                    <div 
-                      className="bg-gradient-to-r from-amber-400 to-amber-600 h-3 rounded-full shadow-sm transition-all duration-500" 
-                      style={{ width: '100%' }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* آخر العمليات / Recent Operations */}
-        <Card className="card-premium">
-          <CardHeader className="bg-gradient-to-r from-slate-600 to-slate-700 text-white rounded-t-xl p-5">
-            <CardTitle className="text-white text-lg flex items-center gap-2">
-              <Package className="w-5 h-5 opacity-80" />
-              آخر العمليات
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <div className="space-y-4">
-              {stats?.recentOperations && Array.isArray(stats.recentOperations) && stats.recentOperations.length > 0 ? (
-                stats.recentOperations.map((operation) => (
-                  <div key={`${operation.type}-${operation.id}`} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                    <div className="flex items-center gap-4">
-                      <div className={`p-3 rounded-full ${getOperationTypeBgColor(operation.type)}`}>
-                        {getOperationTypeIcon(operation.type)}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-gray-900">{getOperationTypeLabel(operation.type)} #{operation.id}</p>
-                        <p className="text-sm text-gray-600">{operation.description}</p>
-                      </div>
-                    </div>
-                    <div className="text-left">
-                      <p className={`font-bold text-lg ${getOperationTypeColor(operation.type)}`}>{formatCurrency(operation.amount)}</p>
-                      <p className="text-sm text-gray-500">{new Date(operation.date).toLocaleDateString('ar-EG')}</p>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="text-center py-12">
-                  <div className="text-gray-400 mb-3">
-                    <Package className="h-12 w-12 mx-auto" />
-                  </div>
-                  <p className="text-gray-500 font-medium">لا توجد عمليات حديثة</p>
-                </div>
-              )}
+              <Activity className="w-4 h-4 text-slate-300" />
             </div>
-          </CardContent>
-        </Card>
+
+            {loading ? (
+              <div className="h-64 rounded-xl bg-slate-100 animate-pulse" />
+            ) : (
+              <ResponsiveContainer width="100%" height={260}>
+                <AreaChart data={stats?.monthlyChartData ?? []} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="colorPurchases" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#6366F1" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#6366F1" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="colorExpenses" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#F43F5E" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} />
+                  <Tooltip
+                    contentStyle={{ fontSize: 12, borderRadius: 12, border: '1px solid #E2E8F0', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}
+                    formatter={(value: any, name: any) => [
+                      `${Number(value).toLocaleString('ar-EG', { minimumFractionDigits: 0 })} ج.م`,
+                      name === 'sales' ? 'المبيعات' : name === 'purchases' ? 'المشتريات' : 'المصروفات'
+                    ]}
+                    labelStyle={{ fontWeight: 'bold', color: '#1E293B' }}
+                  />
+                  <Legend
+                    iconType="circle"
+                    iconSize={8}
+                    formatter={(v) => v === 'sales' ? 'المبيعات' : v === 'purchases' ? 'المشتريات' : 'المصروفات'}
+                    wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
+                  />
+                  <Area type="monotone" dataKey="sales" stroke="#3B82F6" strokeWidth={2} fill="url(#colorSales)" dot={false} />
+                  <Area type="monotone" dataKey="purchases" stroke="#6366F1" strokeWidth={2} fill="url(#colorPurchases)" dot={false} />
+                  <Area type="monotone" dataKey="expenses" stroke="#F43F5E" strokeWidth={2} fill="url(#colorExpenses)" dot={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+
+          {/* Quick stats sidebar */}
+          <div className="space-y-4 animate-fade-up delay-300">
+            {/* Inventory */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center">
+                  <Package className="w-4 h-4 text-teal-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">قيمة المخزون</p>
+                  <p className="text-lg font-bold text-slate-800 numeric">{fmtCur(stats?.inventoryValue ?? 0)}</p>
+                </div>
+              </div>
+              <Link href="/inventory" className="text-xs text-blue-600 hover:underline font-medium">
+                عرض تقرير المخزون ←
+              </Link>
+            </div>
+
+            {/* Customers */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-sm font-semibold text-slate-700">العملاء والموردون</p>
+                <Users className="w-4 h-4 text-slate-300" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-sky-50 rounded-xl p-3 text-center">
+                  <p className="text-2xl font-bold text-sky-700">{stats?.totalCustomers ?? 0}</p>
+                  <p className="text-xs text-sky-500 mt-0.5 font-medium">عميل</p>
+                </div>
+                <div className="bg-violet-50 rounded-xl p-3 text-center">
+                  <p className="text-2xl font-bold text-violet-700">{stats?.totalSuppliers ?? 0}</p>
+                  <p className="text-xs text-violet-500 mt-0.5 font-medium">مورد</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Balance summary */}
+            <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-5 text-white shadow-md shadow-blue-200">
+              <div className="flex items-center gap-2 mb-3">
+                <Wallet className="w-4 h-4 opacity-80" />
+                <p className="text-sm font-semibold opacity-90">إجمالي السيولة</p>
+              </div>
+              <p className="text-2xl font-bold numeric mb-1">
+                {fmtCur((stats?.cashBalance ?? 0) + (stats?.bankBalance ?? 0))}
+              </p>
+              <div className="flex gap-4 mt-3 pt-3 border-t border-white/20 text-xs">
+                <div>
+                  <p className="opacity-60 mb-0.5">خزينة</p>
+                  <p className="font-semibold numeric">{fmtCur(stats?.cashBalance ?? 0)}</p>
+                </div>
+                <div>
+                  <p className="opacity-60 mb-0.5">بنوك</p>
+                  <p className="font-semibold numeric">{fmtCur(stats?.bankBalance ?? 0)}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ─── Monthly Profit Bar Chart ─── */}
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 animate-fade-up delay-300">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="font-bold text-slate-800">صافي الربح الشهري</h3>
+              <p className="text-xs text-slate-400 mt-0.5">مقارنة الأرباح خلال آخر 6 أشهر</p>
+            </div>
+            <BarChart3 className="w-4 h-4 text-slate-300" />
+          </div>
+          {loading ? (
+            <div className="h-48 rounded-xl bg-slate-100 animate-pulse" />
+          ) : (
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={stats?.monthlyChartData ?? []} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} />
+                <Tooltip
+                  contentStyle={{ fontSize: 12, borderRadius: 12, border: '1px solid #E2E8F0' }}
+                  formatter={(value: any) => [`${Number(value).toLocaleString('ar-EG', { minimumFractionDigits: 0 })} ج.م`, 'صافي الربح']}
+                  labelStyle={{ fontWeight: 'bold', color: '#1E293B' }}
+                />
+                <Bar
+                  dataKey="profit"
+                  radius={[6, 6, 0, 0]}
+                  fill="#3B82F6"
+                >
+                  {(stats?.monthlyChartData ?? []).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.profit >= 0 ? '#10B981' : '#F43F5E'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* ─── Recent Operations ─── */}
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm animate-fade-up delay-400">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-50">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-slate-400" />
+              <h3 className="font-bold text-slate-800">آخر العمليات</h3>
+            </div>
+            <div className="flex gap-2">
+              <Link href="/sales" className="text-xs text-blue-600 hover:underline font-medium">المبيعات</Link>
+              <span className="text-slate-200">|</span>
+              <Link href="/purchases" className="text-xs text-blue-600 hover:underline font-medium">المشتريات</Link>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="p-6 space-y-4">
+              {[1, 2, 3, 4].map(i => (
+                <div key={i} className="flex items-center gap-4 animate-pulse">
+                  <div className="skeleton skeleton-circle w-10 h-10 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="skeleton skeleton-text w-40" />
+                    <div className="skeleton skeleton-text w-24" />
+                  </div>
+                  <div className="skeleton skeleton-text w-24" />
+                </div>
+              ))}
+            </div>
+          ) : stats?.recentOperations?.length ? (
+            <div className="divide-y divide-slate-50">
+              {stats.recentOperations.slice(0, 8).map((op, i) => {
+                const meta = OP_META[op.type] ?? OP_META.expenses;
+                return (
+                  <div
+                    key={`${op.type}-${op.id}`}
+                    className="flex items-center gap-4 px-6 py-3.5 hover:bg-slate-50/60 transition-colors animate-fade-up"
+                    style={{ animationDelay: `${i * 40}ms` }}
+                  >
+                    <div className={cn(
+                      'flex items-center justify-center w-9 h-9 rounded-xl shrink-0 border',
+                      meta.bg, meta.border
+                    )}>
+                      <meta.Icon className={cn('w-4 h-4', meta.color)} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-slate-700">
+                        {meta.label} <span className="text-slate-400 font-normal">#{op.id}</span>
+                      </p>
+                      <p className="text-xs text-slate-400 truncate">{op.description}</p>
+                    </div>
+                    <div className="text-left shrink-0">
+                      <p className={cn('text-sm font-bold numeric', meta.color)}>{fmtCur(op.amount)}</p>
+                      <p className="text-[11px] text-slate-400">
+                        {new Date(op.date).toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' })}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <div className="empty-state-icon">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-semibold text-slate-600">لا توجد عمليات حديثة</p>
+              <p className="text-xs text-slate-400">ابدأ بإضافة فاتورة بيع أو شراء</p>
+            </div>
+          )}
+        </div>
+
       </div>
     </Layout>
   );

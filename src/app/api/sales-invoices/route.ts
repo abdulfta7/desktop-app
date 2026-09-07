@@ -1,184 +1,155 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, execute, transaction } from '@/lib/db';
+import { getDatabase } from '@/lib/db-sqlite';
 
-// الحصول على جميع فواتير البيع
+// GET /api/sales-invoices - الحصول على جميع فواتير البيع
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const customerId = searchParams.get('customerId');
     const status = searchParams.get('status');
 
+    const db = getDatabase();
+
     let sql = `
       SELECT si.id, si.invoice_number, si.invoice_date, si.customer_id, si.warehouse_id,
-             si.sales_representative, si.payment_method, si.due_date, si.subtotal,
-             si.discount, si.tax, si.total, si.paid_amount, si.remaining_amount,
-             si.cost_of_goods_sold, si.notes, si.status, si.created_at,
+             si.sales_representative, si.payment_method, si.due_date,
+             si.subtotal, si.discount, si.tax, si.total,
+             si.paid_amount, si.remaining_amount, si.cost_of_goods_sold,
+             si.notes, si.status, si.created_at,
              c.name as customer_name, w.name as warehouse_name
       FROM sales_invoices si
-      LEFT JOIN customers c ON si.customer_id = c.id
+      LEFT JOIN customers  c ON si.customer_id  = c.id
       LEFT JOIN warehouses w ON si.warehouse_id = w.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
 
-    if (customerId) {
-      sql += ' WHERE si.customer_id = ?';
-      params.push(parseInt(customerId));
-    }
-
-    if (status) {
-      sql += (customerId ? ' AND' : ' WHERE') + ' si.status = ?';
-      params.push(status);
-    }
-
+    if (customerId) { conditions.push('si.customer_id = ?'); params.push(parseInt(customerId)); }
+    if (status) { conditions.push('si.status = ?'); params.push(status); }
+    if (conditions.length) sql += ' WHERE ' + conditions.join(' AND ');
     sql += ' ORDER BY si.invoice_date DESC, si.id DESC';
 
-    const invoices = await query(sql, params);
-
+    const invoices = db.prepare(sql).all(...params);
     return NextResponse.json({ success: true, data: invoices });
   } catch (error) {
     console.error('خطأ في جلب فواتير البيع:', error);
-    return NextResponse.json(
-      { success: false, error: 'حدث خطأ في جلب فواتير البيع' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: 'حدث خطأ في جلب فواتير البيع' }, { status: 500 });
   }
 }
 
-// إضافة فاتورة بيع جديدة
+// POST /api/sales-invoices - إضافة فاتورة بيع جديدة
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const {
-      invoice_number,
-      invoice_date,
-      customer_id,
-      warehouse_id,
-      sales_representative,
-      payment_method,
-      paid_amount = 0,
-      due_date,
-      items,
-      discount,
-      tax_rate,
-      notes
+      invoice_number, invoice_date, customer_id, warehouse_id,
+      sales_representative, payment_method, due_date,
+      items, discount = 0, notes, paid_amount = 0,
     } = body;
 
-    console.log('Creating sales invoice with data:', body);
-
-    if (!invoice_number || !invoice_date || !customer_id || !warehouse_id || !items || items.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'بيانات الفاتورة مطلوبة' },
-        { status: 400 }
-      );
+    if (!invoice_number || !invoice_date || !customer_id || !warehouse_id) {
+      return NextResponse.json({ success: false, error: 'رقم الفاتورة والتاريخ والعميل والمخزن مطلوبة' }, { status: 400 });
+    }
+    if (!items || items.length === 0) {
+      return NextResponse.json({ success: false, error: 'يجب إضافة صنف واحد على الأقل' }, { status: 400 });
     }
 
-    // التحقق من عدم وجود رقم الفاتورة
-    const existing = await query('SELECT id FROM sales_invoices WHERE invoice_number = ?', [invoice_number]);
-    if (existing.length > 0) {
-      return NextResponse.json(
-        { success: false, error: 'رقم الفاتورة موجود بالفعل' },
-        { status: 400 }
-      );
+    const db = getDatabase();
+
+    // التحقق من عدم تكرار رقم الفاتورة
+    const existing = db.prepare('SELECT id FROM sales_invoices WHERE invoice_number = ?').get(invoice_number);
+    if (existing) {
+      return NextResponse.json({ success: false, error: 'رقم الفاتورة موجود بالفعل' }, { status: 400 });
     }
 
-    // التحقق من المخزون
+    // التحقق من توفر المخزون
     for (const item of items) {
-      if (!item.product_id) continue;
-      const balance = await query('SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?', [parseInt(item.product_id), parseInt(warehouse_id)]);
-      const available = balance.length > 0 ? balance[0].quantity : 0;
-      if (parseFloat(item.quantity) > available) {
-        return NextResponse.json(
-          { success: false, error: `الكمية المطلوبة (${item.quantity}) أكبر من الرصيد المتاح (${available}) لأحد الأصناف المختارة` },
-          { status: 400 }
-        );
+      const qty = parseFloat(item.quantity) || 0;
+      if (qty <= 0) continue;
+
+      const bal = db.prepare(
+        'SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?'
+      ).get(parseInt(item.product_id), parseInt(warehouse_id)) as any;
+
+      const available = bal?.quantity ?? 0;
+      if (available < qty) {
+        const prod = db.prepare('SELECT name FROM products WHERE id = ?').get(parseInt(item.product_id)) as any;
+        return NextResponse.json({
+          success: false,
+          error: `الكمية المتاحة للصنف "${prod?.name || item.product_id}" هي ${available} فقط، لا يمكن بيع ${qty}`
+        }, { status: 400 });
       }
     }
 
-    // حساب الإجماليات
-    let subtotal = 0;
-    let total_tax = 0;
-    let total = 0;
-    let cost_of_goods_sold = 0;
+    const createInvoice = db.transaction(() => {
+      let subtotal = 0;
+      let totalTax = 0;
 
-    const invoiceItems = items.map((item: any) => {
-      const itemTotal = item.quantity * item.unit_price;
-      const itemDiscount = itemTotal * (item.discount / 100);
-      const itemTax = (itemTotal - itemDiscount) * (item.tax_rate / 100);
-      const itemFinalTotal = itemTotal - itemDiscount + itemTax;
-      
-      subtotal += itemTotal;
-      total_tax += itemTax;
-      total += itemFinalTotal;
-      
-      return {
-        ...item,
-        total: itemFinalTotal,
-        tax_amount: itemTax
-      };
-    });
+      const invoiceItems = items.map((item: any) => {
+        const qty = parseFloat(item.quantity) || 0;
+        const price = parseFloat(item.unit_price) || 0;
+        const discPct = parseFloat(item.discount) || 0;
+        const taxPct = parseFloat(item.tax_rate) || 0;
+        const lineBase = qty * price;
+        const lineDisc = lineBase * (discPct / 100);
+        const lineTax = (lineBase - lineDisc) * (taxPct / 100);
+        const lineTotal = lineBase - lineDisc + lineTax;
 
-    const totalDiscount = subtotal * (discount / 100);
-    const finalSubtotal = subtotal - totalDiscount;
-    const finalTotal = finalSubtotal + total_tax;
+        subtotal += lineBase;
+        totalTax += lineTax;
 
-    // إنشاء الفاتورة باستخدام transaction
-    const result = await transaction(async () => {
-      // إضافة الفاتورة الرئيسية
-      const invoiceResult = execute(
-        `INSERT INTO sales_invoices 
-         (invoice_number, invoice_date, customer_id, warehouse_id, sales_representative, 
-          payment_method, due_date, subtotal, discount, tax, total, paid_amount, 
-          remaining_amount, cost_of_goods_sold, notes, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          invoice_number,
-          invoice_date,
-          parseInt(customer_id),
-          parseInt(warehouse_id),
-          sales_representative || null,
-          payment_method || null,
-          due_date || null,
-          subtotal,
-          totalDiscount,
-          total_tax,
-          finalTotal,
-          parseFloat(paid_amount) || 0,
-          Math.max(0, finalTotal - (parseFloat(paid_amount) || 0)),
-          cost_of_goods_sold,
-          notes || null,
-          'draft',
-          1
-        ]
+        return { ...item, qty, price, discPct, taxPct, lineTotal, lineTax };
+      });
+
+      const discAmount = subtotal * ((parseFloat(discount) || 0) / 100);
+      const finalTotal = subtotal - discAmount + totalTax;
+      const paidAmt = parseFloat(paid_amount) || 0;
+      const remaining = Math.max(0, finalTotal - paidAmt);
+
+      const invoiceResult = db.prepare(`
+        INSERT INTO sales_invoices
+          (invoice_number, invoice_date, customer_id, warehouse_id,
+           sales_representative, payment_method, due_date,
+           subtotal, discount, tax, total,
+           paid_amount, remaining_amount,
+           notes, status, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1)
+      `).run(
+        invoice_number, invoice_date,
+        parseInt(customer_id), parseInt(warehouse_id),
+        sales_representative || null,
+        payment_method || null,
+        due_date || null,
+        subtotal, discAmount, totalTax, finalTotal,
+        paidAmt, remaining,
+        notes || null
       );
 
       const invoiceId = invoiceResult.lastInsertRowid;
 
-      // إضافة تفاصيل الفاتورة
       for (const item of invoiceItems) {
-        execute(
-          `INSERT INTO sales_invoice_details 
-           (sales_invoice_id, product_id, quantity, unit_price, discount, tax_rate, tax_amount, total)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            invoiceId,
-            parseInt(item.product_id),
-            item.quantity,
-            item.unit_price,
-            item.discount,
-            item.tax_rate,
-            item.tax_amount,
-            item.total
-          ]
+        db.prepare(`
+          INSERT INTO sales_invoice_details
+            (sales_invoice_id, product_id, quantity, unit_price, discount, tax_rate, tax_amount, total)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          invoiceId,
+          parseInt(item.product_id),
+          item.qty, item.price,
+          item.discPct, item.taxPct,
+          item.lineTax, item.lineTotal
         );
       }
 
-      return { invoiceId };
+      return invoiceId;
     });
+
+    const invoiceId = createInvoice();
 
     return NextResponse.json({
       success: true,
       message: 'تم إنشاء فاتورة البيع بنجاح',
-      data: { id: result.invoiceId }
+      data: { id: invoiceId },
     });
   } catch (error) {
     console.error('خطأ في إضافة فاتورة البيع:', error);

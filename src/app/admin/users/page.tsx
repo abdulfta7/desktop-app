@@ -1,236 +1,143 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Layout } from '@/components/layout/layout';
+import { useToast } from '@/components/ui/toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Users, Plus, Edit, Trash, Shield, Search } from 'lucide-react';
+import { Users, Plus, Edit, Trash2, Search, Shield, X, User } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-interface User {
-  id: number;
-  username: string;
-  full_name: string;
-  email: string;
-  phone: string;
-  role: string;
-  is_active: boolean;
-  created_at: string;
+interface AppUser {
+  id: number; username: string; full_name: string;
+  email: string; phone: string; role: string; is_active: boolean;
 }
 
-export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [formData, setFormData] = useState({
-    username: '',
-    password: '',
-    full_name: '',
-    email: '',
-    phone: '',
-    role: 'user'
-  });
+const emptyForm = () => ({ username: '', password: '', full_name: '', email: '', phone: '', role: 'user' });
 
-  useEffect(() => {
-    loadUsers();
+export default function UsersPage() {
+  const { success, error: toastError } = useToast();
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [selected, setSelected] = useState<AppUser | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm());
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch('/api/users');
+      const d = await r.json();
+      if (d.success) setUsers(d.data);
+    } finally { setLoading(false); }
   }, []);
 
-  const loadUsers = async () => {
-    try {
-      const response = await fetch('/api/users');
-      const result = await response.json();
-      
-      if (result.success) {
-        setUsers(result.data);
-      }
-    } catch (error) {
-      console.error('خطأ في جلب المستخدمين:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => { load(); }, [load]);
 
-  const filteredUsers = users.filter(user =>
-    user.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filtered = users.filter(u =>
+    u.full_name.toLowerCase().includes(search.toLowerCase()) ||
+    u.username.toLowerCase().includes(search.toLowerCase()) ||
+    u.email?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleDelete = async (userId: number) => {
-    if (!confirm('هل أنت متأكد من حذف هذا المستخدم؟')) return;
+  function openAdd() { setSelected(null); setForm(emptyForm()); setShowModal(true); }
+  function openEdit(u: AppUser) {
+    setSelected(u);
+    setForm({ username: u.username, password: '', full_name: u.full_name, email: u.email || '', phone: u.phone || '', role: u.role });
+    setShowModal(true);
+  }
 
+  async function handleDelete(id: number) {
+    if (!confirm('هل تريد حذف هذا المستخدم؟')) return;
+    const r = await fetch(`/api/users/${id}`, { method: 'DELETE' });
+    const d = await r.json();
+    if (d.success) { load(); success('تم الحذف', ''); }
+    else toastError('خطأ', d.error);
+  }
+
+  async function handleSave() {
+    if (!form.full_name || (!selected && !form.password)) { toastError('خطأ', 'الاسم وكلمة المرور مطلوبان'); return; }
+    setSaving(true);
     try {
-      const response = await fetch(`/api/users/${userId}`, {
-        method: 'DELETE',
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        loadUsers();
-      } else {
-        alert(result.error || 'حدث خطأ في الحذف');
-      }
-    } catch (error) {
-      alert('حدث خطأ في الاتصال');
-    }
-  };
-
-  const handleEdit = (user: User) => {
-    setSelectedUser(user);
-    setFormData({
-      username: user.username,
-      password: '',
-      full_name: user.full_name,
-      email: user.email || '',
-      phone: user.phone || '',
-      role: user.role
-    });
-    setShowAddModal(true);
-  };
-
-  const handleOpenAddModal = () => {
-    setSelectedUser(null);
-    setFormData({
-      username: '',
-      password: '',
-      full_name: '',
-      email: '',
-      phone: '',
-      role: 'user'
-    });
-    setShowAddModal(true);
-  };
-
-  const handleSubmit = async () => {
-    try {
-      const url = selectedUser 
-        ? `/api/users/${selectedUser.id}`
-        : '/api/users';
-      
-      const method = selectedUser ? 'PUT' : 'POST';
-      const payload = selectedUser 
-        ? { ...formData, password: formData.password || undefined }
-        : formData;
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        setShowAddModal(false);
-        loadUsers();
-      } else {
-        alert(result.error || 'حدث خطأ في الحفظ');
-      }
-    } catch (error) {
-      alert('حدث خطأ في الاتصال');
-    }
-  };
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-64">
-          <div className="text-gray-500">جاري التحميل...</div>
-        </div>
-      </Layout>
-    );
+      const url = selected ? `/api/users/${selected.id}` : '/api/users';
+      const payload = selected ? { ...form, password: form.password || undefined } : form;
+      const r = await fetch(url, { method: selected ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const d = await r.json();
+      if (d.success) { setShowModal(false); load(); success(selected ? 'تم التحديث' : 'تم الإضافة', ''); }
+      else toastError('خطأ', d.error || 'حدث خطأ');
+    } finally { setSaving(false); }
   }
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">إدارة المستخدمين</h1>
-            <p className="text-gray-500">إدارة صلاحيات ودخول المستخدمين</p>
-          </div>
-          <Button onClick={handleOpenAddModal}>
-            <Plus className="h-4 w-4 ml-2" />
-            إضافة مستخدم
-          </Button>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="إدارة المستخدمين"
+          description="صلاحيات ودخول مستخدمي النظام"
+          icon={<Users className="w-5 h-5 text-blue-600" />}
+          iconBg="bg-blue-100"
+          actions={<Button onClick={openAdd}><Plus className="w-4 h-4" /> مستخدم جديد</Button>}
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {[
+            { label: 'إجمالي المستخدمين', value: users.length, color: 'text-slate-700', bg: 'bg-slate-50' },
+            { label: 'نشطون', value: users.filter(u => u.is_active).length, color: 'text-emerald-700', bg: 'bg-emerald-50' },
+            { label: 'مدراء', value: users.filter(u => u.role === 'admin').length, color: 'text-blue-700', bg: 'bg-blue-50' },
+          ].map((s, i) => (
+            <div key={i} className={cn('rounded-2xl p-4 border border-slate-100 shadow-xs text-center', s.bg)}>
+              <p className={cn('text-2xl font-bold', s.color)}>{s.value}</p>
+              <p className="text-xs text-slate-500 mt-1 font-medium">{s.label}</p>
+            </div>
+          ))}
         </div>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                قائمة المستخدمين
-              </CardTitle>
-              <div className="relative">
-                <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="بحث..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pr-10 w-64"
-                />
-              </div>
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
+            <div className="relative">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input placeholder="بحث بالاسم أو اسم المستخدم..." value={search} onChange={e => setSearch(e.target.value)}
+                className="h-9 pr-9 pl-4 w-64 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15 focus:bg-white transition-all" />
             </div>
-          </CardHeader>
-          <CardContent>
+          </div>
+
+          {loading ? <TableSkeleton rows={4} cols={7} /> : (
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-right p-3 font-medium">اسم المستخدم</th>
-                    <th className="text-right p-3 font-medium">الاسم الكامل</th>
-                    <th className="text-right p-3 font-medium">البريد الإلكتروني</th>
-                    <th className="text-right p-3 font-medium">الهاتف</th>
-                    <th className="text-right p-3 font-medium">الدور</th>
-                    <th className="text-right p-3 font-medium">الحالة</th>
-                    <th className="text-right p-3 font-medium">الإجراءات</th>
-                  </tr>
-                </thead>
+              <table className="data-table">
+                <thead><tr><th>المستخدم</th><th>الاسم الكامل</th><th>البريد</th><th>الهاتف</th><th>الدور</th><th>الحالة</th><th className="text-center">إجراءات</th></tr></thead>
                 <tbody>
-                  {filteredUsers.map((user) => (
-                    <tr key={user.id} className="border-b hover:bg-gray-50">
-                      <td className="p-3">{user.username}</td>
-                      <td className="p-3">{user.full_name}</td>
-                      <td className="p-3">{user.email || '-'}</td>
-                      <td className="p-3">{user.phone || '-'}</td>
-                      <td className="p-3">
-                        <span className="flex items-center gap-1">
-                          <Shield className="h-4 w-4" />
-                          {user.role === 'admin' ? 'مدير النظام' : 'مستخدم'}
-                        </span>
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan={7}><div className="empty-state py-12"><div className="empty-state-icon"><Users className="w-6 h-6" /></div><p className="text-sm font-semibold text-slate-600">لا يوجد مستخدمون</p></div></td></tr>
+                  ) : filtered.map(u => (
+                    <tr key={u.id}>
+                      <td>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                            {u.full_name?.[0] || u.username?.[0] || 'U'}
+                          </div>
+                          <span className="font-mono text-sm text-slate-600">{u.username}</span>
+                        </div>
                       </td>
-                      <td className="p-3">
-                        <span className={`px-2 py-1 rounded-full text-xs ${
-                          user.is_active 
-                            ? 'bg-green-100 text-green-600' 
-                            : 'bg-red-100 text-red-600'
-                        }`}>
-                          {user.is_active ? 'نشط' : 'غير نشط'}
-                        </span>
+                      <td className="font-semibold text-slate-800">{u.full_name}</td>
+                      <td className="text-slate-500 text-sm">{u.email || '—'}</td>
+                      <td className="text-slate-500 text-sm" dir="ltr">{u.phone || '—'}</td>
+                      <td>
+                        <div className="flex items-center gap-1.5">
+                          <Shield className={cn('w-3.5 h-3.5', u.role === 'admin' ? 'text-blue-500' : 'text-slate-400')} />
+                          <span className="text-sm text-slate-600">{u.role === 'admin' ? 'مدير النظام' : 'مستخدم'}</span>
+                        </div>
                       </td>
-                      <td className="p-3">
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleEdit(user)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          {user.username !== 'admin' && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => handleDelete(user.id)}
-                            >
-                              <Trash className="h-4 w-4" />
-                            </Button>
-                          )}
+                      <td><Badge variant={u.is_active ? 'success' : 'danger'} dot>{u.is_active ? 'نشط' : 'غير نشط'}</Badge></td>
+                      <td>
+                        <div className="flex items-center justify-center gap-1">
+                          <Button variant="ghost" size="icon-sm" onClick={() => openEdit(u)}><Edit className="w-3.5 h-3.5 text-amber-500" /></Button>
+                          {u.username !== 'admin' && <Button variant="ghost-destructive" size="icon-sm" onClick={() => handleDelete(u.id)}><Trash2 className="w-3.5 h-3.5" /></Button>}
                         </div>
                       </td>
                     </tr>
@@ -238,99 +145,45 @@ export default function UsersPage() {
                 </tbody>
               </table>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* نافذة إضافة/تعديل مستخدم */}
-        {showAddModal && (
-          <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4">
-            <Card className="w-full max-w-md shadow-2xl border-0 overflow-hidden rounded-2xl animate-slide-in">
-              <CardHeader className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-6">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <Users className="w-5 h-5" />
-                  {selectedUser ? 'تعديل بيانات المستخدم' : 'إضافة مستخدم جديد'}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-6 bg-gray-50">
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">اسم المستخدم <span className="text-rose-500">*</span></label>
-                    <Input
-                      value={formData.username}
-                      onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                      placeholder="اسم المستخدم"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                      disabled={!!selectedUser}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">كلمة المرور {selectedUser && <span className="text-gray-400">(اتركه فارغاً للإبقاء)</span>} {!selectedUser && <span className="text-rose-500">*</span>}</label>
-                    <Input
-                      type="password"
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      placeholder="كلمة المرور"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الاسم الكامل <span className="text-rose-500">*</span></label>
-                    <Input
-                      value={formData.full_name}
-                      onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                      placeholder="الاسم الكامل"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">البريد الإلكتروني</label>
-                    <Input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="البريد الإلكتروني"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الهاتف</label>
-                    <Input
-                      type="tel"
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="رقم الهاتف"
-                      className="bg-white rounded-xl h-11 border-gray-200"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">الدور</label>
-                    <Select 
-                      value={formData.role} 
-                      onValueChange={(value) => setFormData({ ...formData, role: value })}
-                    >
-                      <SelectTrigger className="bg-white rounded-xl h-11 border-gray-200">
-                        <SelectValue placeholder="اختر الدور" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl shadow-lg border-0">
-                        <SelectItem value="user">مستخدم</SelectItem>
-                        <SelectItem value="admin">مدير النظام</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="flex gap-3 justify-end mt-6 pt-4 border-t border-gray-200">
-                  <Button variant="outline" onClick={() => setShowAddModal(false)} className="rounded-xl px-6 h-11 font-medium text-gray-600 bg-white">
-                    إلغاء
-                  </Button>
-                  <Button onClick={handleSubmit} className="rounded-xl px-8 h-11 font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200">
-                    {selectedUser ? 'تحديث المستخدم' : 'إضافة المستخدم'}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {showModal && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowModal(false)}>
+          <div className="modal-panel max-w-md">
+            <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-l from-blue-600 to-blue-500 text-white">
+              <h2 className="font-bold text-lg flex items-center gap-2"><User className="w-5 h-5" />{selected ? 'تعديل المستخدم' : 'مستخدم جديد'}</h2>
+              <button onClick={() => setShowModal(false)} className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition-colors"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-4">
+              <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">اسم المستخدم *</label><Input value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="bg-white" disabled={!!selected} dir="ltr" /></div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600">كلمة المرور {selected && <span className="text-slate-400 font-normal">(فارغ = بدون تغيير)</span>}</label>
+                <Input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="bg-white" placeholder={selected ? 'اتركه فارغاً للإبقاء' : 'كلمة المرور *'} dir="ltr" />
+              </div>
+              <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الاسم الكامل *</label><Input value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} className="bg-white" /></div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">البريد</label><Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="bg-white" dir="ltr" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الهاتف</label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="bg-white" dir="ltr" /></div>
+              </div>
+              <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الدور</label>
+                <Select value={form.role} onValueChange={v => setForm({ ...form, role: v })}>
+                  <SelectTrigger className="bg-white h-9 rounded-xl border-slate-200 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="user">مستخدم</SelectItem>
+                    <SelectItem value="admin">مدير النظام</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-white">
+              <Button variant="outline" onClick={() => setShowModal(false)}>إلغاء</Button>
+              <Button onClick={handleSave} loading={saving}>{selected ? 'تحديث' : 'إضافة'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

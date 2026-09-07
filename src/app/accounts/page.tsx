@@ -1,536 +1,338 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Layout } from '@/components/layout/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { useToast } from '@/components/ui/toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BookOpen, Plus, Edit, Trash2, Search, ChevronDown, ChevronRight, Folder, FolderOpen, Layers } from 'lucide-react';
+import {
+  BookOpen, Plus, Edit, Trash2, Search, ChevronDown, ChevronRight,
+  Folder, FolderOpen, FileText, X
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface Account {
-  id: number;
-  code: string;
-  name: string;
-  name_en?: string;
-  parent_id?: number;
-  account_type: string;
-  account_nature: string;
-  balance: number;
-  is_active: number;
-  level: number;
+  id: number; code: string; name: string; name_en?: string;
+  parent_id?: number; account_type: string; account_nature: string;
+  balance: number; is_active: number; level: number;
   children?: Account[];
 }
 
-export default function AccountsPage() {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [filteredAccounts, setFilteredAccounts] = useState<Account[]>([]);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
-  const [expandedAccounts, setExpandedAccounts] = useState<Set<number>>(new Set());
-  
-  // فلاتر
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState<string>('');
-  const [filterNature, setFilterNature] = useState<string>('');
+type AccType = 'assets' | 'liabilities' | 'equity' | 'revenue' | 'expenses';
 
-  // نموذج الإضافة/التعديل
-  const [formData, setFormData] = useState({
-    code: '',
-    name: '',
-    name_en: '',
-    parent_id: '',
-    account_type: '',
-    account_nature: '',
-    balance: '',
-    is_active: true
+const TYPE_META: Record<AccType, { label: string; variant: 'primary' | 'danger' | 'success' | 'info' | 'orange'; color: string }> = {
+  assets: { label: 'أصول', variant: 'primary', color: 'text-blue-600' },
+  liabilities: { label: 'خصوم', variant: 'danger', color: 'text-rose-600' },
+  equity: { label: 'حقوق ملكية', variant: 'success', color: 'text-emerald-600' },
+  revenue: { label: 'إيرادات', variant: 'info', color: 'text-sky-600' },
+  expenses: { label: 'مصروفات', variant: 'orange', color: 'text-orange-600' },
+};
+
+const fmt = (n: number) => n.toLocaleString('ar-EG', { minimumFractionDigits: 2 });
+
+function buildTree(flat: Account[]): Account[] {
+  const map = new Map<number, Account>();
+  const roots: Account[] = [];
+  flat.forEach(a => map.set(a.id, { ...a, children: [] }));
+  flat.forEach(a => {
+    const node = map.get(a.id)!;
+    if (a.parent_id && map.has(a.parent_id)) map.get(a.parent_id)!.children!.push(node);
+    else roots.push(node);
   });
+  return roots;
+}
 
-  useEffect(() => {
-    fetchAccounts();
+function flatten(accs: Account[]): Account[] {
+  return accs.flatMap(a => [a, ...flatten(a.children || [])]);
+}
+
+const emptyForm = () => ({
+  code: '', name: '', name_en: '', parent_id: '', account_type: '', account_nature: '', balance: '0', is_active: true,
+});
+
+export default function AccountsPage() {
+  const { success, error: toastError } = useToast();
+  const [tree, setTree] = useState<Account[]>([]);
+  const [allFlat, setAllFlat] = useState<Account[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm());
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch('/api/accounts');
+      const d = await r.json();
+      const flat: Account[] = Array.isArray(d) ? d : (d.data || []);
+      setTree(buildTree(flat));
+      setAllFlat(flat);
+    } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => {
-    filterAccounts();
-  }, [accounts, searchTerm, filterType, filterNature]);
+  useEffect(() => { load(); }, [load]);
 
-  const fetchAccounts = async () => {
+  const toggle = (id: number) => setExpanded(prev => {
+    const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n;
+  });
+
+  function openAdd() { setEditing(null); setForm(emptyForm()); setShowModal(true); }
+  function openEdit(a: Account) {
+    setEditing(a);
+    setForm({
+      code: a.code, name: a.name, name_en: a.name_en || '',
+      parent_id: a.parent_id?.toString() || '', account_type: a.account_type,
+      account_nature: a.account_nature, balance: a.balance.toString(), is_active: a.is_active === 1
+    });
+    setShowModal(true);
+  }
+
+  async function handleDelete(id: number) {
+    if (!confirm('هل تريد حذف هذا الحساب؟')) return;
+    const r = await fetch(`/api/accounts/${id}`, { method: 'DELETE' });
+    if (r.ok) { load(); success('تم الحذف', 'تم حذف الحساب'); }
+    else toastError('خطأ', 'حدث خطأ في الحذف');
+  }
+
+  async function handleSave() {
+    if (!form.name) { toastError('خطأ', 'اسم الحساب مطلوب'); return; }
+    setSaving(true);
     try {
-      const response = await fetch('/api/accounts');
-      const flatAccounts = await response.json();
-      const tree = buildAccountTree(flatAccounts);
-      setAccounts(tree);
-    } catch (error) {
-      console.error('Error fetching accounts:', error);
-    }
-  };
-
-  const buildAccountTree = (flatAccounts: Account[]): Account[] => {
-    const map = new Map<number, Account>();
-    const roots: Account[] = [];
-
-    // إنشاء الخريطة
-    flatAccounts.forEach(account => {
-      map.set(account.id, { ...account, children: [] });
-    });
-
-    // بناء الشجرة
-    flatAccounts.forEach(account => {
-      const node = map.get(account.id)!;
-      if (account.parent_id && map.has(account.parent_id)) {
-        map.get(account.parent_id)!.children!.push(node);
-      } else {
-        roots.push(node);
-      }
-    });
-
-    return roots;
-  };
-
-  const filterAccounts = () => {
-    if (!searchTerm && !filterType && !filterNature) {
-      setFilteredAccounts(accounts);
-      return;
-    }
-
-    const filter = (accs: Account[]): Account[] => {
-      return accs.filter(acc => {
-        const matchesSearch = !searchTerm || 
-          acc.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          acc.code.toLowerCase().includes(searchTerm.toLowerCase());
-        
-        const matchesType = !filterType || acc.account_type === filterType;
-        const matchesNature = !filterNature || acc.account_nature === filterNature;
-
-        if (matchesSearch && matchesType && matchesNature) return true;
-
-        // التحقق من الأبناء
-        if (acc.children && acc.children.length > 0) {
-          const filteredChildren = filter(acc.children);
-          if (filteredChildren.length > 0) {
-            acc.children = filteredChildren;
-            return true;
-          }
-        }
-
-        return false;
-      });
-    };
-
-    setFilteredAccounts(filter(accounts));
-  };
-
-  const toggleExpand = (accountId: number) => {
-    const newExpanded = new Set(expandedAccounts);
-    if (newExpanded.has(accountId)) {
-      newExpanded.delete(accountId);
-    } else {
-      newExpanded.add(accountId);
-    }
-    setExpandedAccounts(newExpanded);
-  };
-
-  const handleAddAccount = () => {
-    setEditingAccount(null);
-    setFormData({
-      code: '',
-      name: '',
-      name_en: '',
-      parent_id: '',
-      account_type: '',
-      account_nature: '',
-      balance: '',
-      is_active: true
-    });
-    setShowAddModal(true);
-  };
-
-  const handleEditAccount = (account: Account) => {
-    setEditingAccount(account);
-    setFormData({
-      code: account.code,
-      name: account.name,
-      name_en: account.name_en || '',
-      parent_id: account.parent_id?.toString() || '',
-      account_type: account.account_type,
-      account_nature: account.account_nature,
-      balance: account.balance.toString(),
-      is_active: account.is_active === 1
-    });
-    setShowAddModal(true);
-  };
-
-  const handleDeleteAccount = async (accountId: number) => {
-    if (!confirm('هل أنت متأكد من حذف هذا الحساب؟')) return;
-
-    try {
-      const response = await fetch(`/api/accounts/${accountId}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        fetchAccounts();
-      }
-    } catch (error) {
-      console.error('Error deleting account:', error);
-    }
-  };
-
-  const handleSubmit = async () => {
-    try {
-      const url = editingAccount 
-        ? `/api/accounts/${editingAccount.id}`
-        : '/api/accounts';
-      
-      const method = editingAccount ? 'PUT' : 'POST';
-
-      const response = await fetch(url, {
-        method,
+      const url = editing ? `/api/accounts/${editing.id}` : '/api/accounts';
+      const r = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          parent_id: formData.parent_id ? parseInt(formData.parent_id) : null,
-          balance: parseFloat(formData.balance) || 0
-        })
+        body: JSON.stringify({ ...form, parent_id: form.parent_id && form.parent_id !== 'none' ? parseInt(form.parent_id) : null, balance: parseFloat(form.balance) || 0 }),
       });
+      if (r.ok) { setShowModal(false); load(); success(editing ? 'تم التحديث' : 'تم الإضافة', 'تمت العملية بنجاح'); }
+      else toastError('خطأ', 'حدث خطأ في الحفظ');
+    } finally { setSaving(false); }
+  }
 
-      if (response.ok) {
-        setShowAddModal(false);
-        fetchAccounts();
-      }
-    } catch (error) {
-      console.error('Error saving account:', error);
-    }
-  };
+  // Stats
+  const typeStats = Object.keys(TYPE_META).map(t => ({
+    type: t as AccType,
+    count: allFlat.filter(a => a.account_type === t).length,
+    total: allFlat.filter(a => a.account_type === t).reduce((s, a) => s + a.balance, 0),
+  }));
 
-  const flattenAccounts = (accs: Account[]): Account[] => {
-    let result: Account[] = [];
-    accs.forEach(acc => {
-      result.push(acc);
-      if (acc.children && acc.children.length > 0) {
-        result = result.concat(flattenAccounts(acc.children));
-      }
-    });
-    return result;
-  };
+  // Filter
+  const filtered = (search || typeFilter)
+    ? allFlat.filter(a =>
+      (!search || a.name.toLowerCase().includes(search.toLowerCase()) || a.code.includes(search)) &&
+      (!typeFilter || a.account_type === typeFilter)
+    )
+    : null;
 
-  const allAccounts = flattenAccounts(accounts);
-
-  const getAccountTypeLabel = (type: string) => {
-    const labels: { [key: string]: string } = {
-      'assets': 'أصول',
-      'liabilities': 'خصوم',
-      'equity': 'حقوق ملكية',
-      'revenue': 'إيرادات',
-      'expenses': 'مصروفات'
-    };
-    return labels[type] || type;
-  };
-
-  const getAccountNatureLabel = (nature: string) => {
-    const labels: { [key: string]: string } = {
-      'debit': 'مدين',
-      'credit': 'دائن'
-    };
-    return labels[nature] || nature;
-  };
-
-  const getAccountTypeColor = (type: string) => {
-    const colors: { [key: string]: string } = {
-      'assets': 'bg-blue-100 text-blue-800',
-      'liabilities': 'bg-red-100 text-red-800',
-      'equity': 'bg-green-100 text-green-800',
-      'revenue': 'bg-purple-100 text-purple-800',
-      'expenses': 'bg-orange-100 text-orange-800'
-    };
-    return colors[type] || 'bg-gray-100 text-gray-800';
-  };
-
-  const renderAccountRow = (account: Account, level: number = 0) => {
-    const hasChildren = account.children && account.children.length > 0;
-    const isExpanded = expandedAccounts.has(account.id);
-
+  // Render tree row
+  const renderRow = (acc: Account, level = 0): React.ReactNode => {
+    const hasChildren = (acc.children?.length || 0) > 0;
+    const isOpen = expanded.has(acc.id);
+    const meta = TYPE_META[acc.account_type as AccType];
     return (
-      <div key={account.id}>
-        <div className="flex items-center hover:bg-gray-50 border-b">
-          <div className="flex items-center gap-2 p-3" style={{ marginRight: `${level * 20}px` }}>
-            {hasChildren ? (
-              <button
-                onClick={() => toggleExpand(account.id)}
-                className="p-1 hover:bg-gray-200 rounded"
-              >
-                {isExpanded ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronRight className="w-4 h-4" />
-                )}
-              </button>
-            ) : (
-              <div className="w-6" />
-            )}
-            {hasChildren ? (
-              isExpanded ? (
-                <FolderOpen className="w-4 h-4 text-yellow-500" />
-              ) : (
-                <Folder className="w-4 h-4 text-yellow-500" />
-              )
-            ) : (
-              <div className="w-4 h-4 border-l-2 border-gray-400" />
-            )}
-          </div>
-          
-          <div className="flex-1 grid grid-cols-12 gap-2 items-center p-3">
-            <div className="col-span-2 font-medium">{account.code}</div>
-            <div className="col-span-3">{account.name}</div>
-            <div className="col-span-2">
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getAccountTypeColor(account.account_type)}`}>
-                {getAccountTypeLabel(account.account_type)}
-              </span>
-            </div>
-            <div className="col-span-2 text-sm">{getAccountNatureLabel(account.account_nature)}</div>
-            <div className="col-span-1 text-left">{account.balance.toFixed(2)}</div>
-            <div className="col-span-2 flex gap-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-blue-500 hover:bg-blue-50 hover:text-blue-700 h-8 w-8 p-0 rounded-lg shadow-sm border border-transparent hover:border-blue-200"
-                onClick={() => handleEditAccount(account)}
-              >
-                <Edit className="w-4 h-4" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-rose-500 hover:bg-rose-50 hover:text-rose-700 h-8 w-8 p-0 rounded-lg shadow-sm border border-transparent hover:border-rose-200"
-                onClick={() => handleDeleteAccount(account.id)}
-              >
-                <Trash2 className="w-4 h-4" />
-              </Button>
-            </div>
+      <div key={acc.id}>
+        <div className={cn(
+          'flex items-center gap-2 px-4 py-2.5 border-b border-slate-50 hover:bg-slate-50/60 transition-colors group',
+        )} style={{ paddingRight: `${16 + level * 20}px` }}>
+          {/* Expand toggle */}
+          <button onClick={() => hasChildren && toggle(acc.id)} className={cn('w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 transition-colors', !hasChildren && 'pointer-events-none')}>
+            {hasChildren ? (isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />) : <span className="w-3.5 h-3.5 border-r-2 border-b-2 border-slate-200 inline-block" />}
+          </button>
+          {hasChildren
+            ? (isOpen ? <FolderOpen className="w-4 h-4 text-amber-500 shrink-0" /> : <Folder className="w-4 h-4 text-amber-400 shrink-0" />)
+            : <FileText className="w-4 h-4 text-slate-300 shrink-0" />}
+
+          {/* Code */}
+          <span className="font-mono text-xs text-slate-500 w-16 shrink-0">{acc.code}</span>
+
+          {/* Name */}
+          <span className={cn('flex-1 text-sm font-medium text-slate-800 truncate', level === 0 && 'font-bold')}>{acc.name}</span>
+
+          {/* Type badge */}
+          {meta && <Badge variant={meta.variant as any} className="hidden sm:inline-flex shrink-0">{meta.label}</Badge>}
+
+          {/* Nature */}
+          <span className="hidden md:inline text-xs text-slate-400 w-12 shrink-0">{acc.account_nature === 'debit' ? 'مدين' : 'دائن'}</span>
+
+          {/* Balance */}
+          <span className={cn('text-sm font-bold numeric w-28 text-left shrink-0', acc.balance > 0 ? 'text-emerald-600' : acc.balance < 0 ? 'text-rose-600' : 'text-slate-400')}>
+            {fmt(acc.balance)}
+          </span>
+
+          {/* Status */}
+          <span className={cn('w-2 h-2 rounded-full shrink-0', acc.is_active ? 'bg-emerald-400' : 'bg-slate-200')} title={acc.is_active ? 'نشط' : 'غير نشط'} />
+
+          {/* Actions */}
+          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <Button variant="ghost" size="icon-sm" onClick={() => openEdit(acc)}><Edit className="w-3.5 h-3.5 text-amber-500" /></Button>
+            <Button variant="ghost-destructive" size="icon-sm" onClick={() => handleDelete(acc.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
           </div>
         </div>
-        
-        {hasChildren && isExpanded && (
-          <div>
-            {account.children!.map(child => renderAccountRow(child, level + 1))}
-          </div>
-        )}
+        {hasChildren && isOpen && acc.children!.map(child => renderRow(child, level + 1))}
       </div>
     );
   };
 
+  const displayAccounts = filtered || tree;
+
   return (
     <Layout>
-      <div className="space-y-6 animate-fade-in p-2">
-        {/* Header Section */}
-        <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-800">
-              <div className="bg-amber-100 p-2 rounded-xl">
-                <BookOpen className="w-8 h-8 text-amber-600" />
-              </div>
-              <span className="text-gradient">دليل الحسابات</span>
-            </h1>
-            <p className="text-gray-500 mt-1 mr-14">إدارة شجرة الحسابات المالية وتصنيفاتها</p>
-          </div>
-          <Button onClick={handleAddAccount} className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 shadow-md hover:shadow-lg transition-all rounded-xl px-6 py-5 h-auto text-base">
-            <Plus className="w-5 h-5 ml-1" />
-            إضافة حساب جديد
-          </Button>
+      <div className="space-y-5 animate-fade-up">
+        <PageHeader
+          title="دليل الحسابات"
+          description="شجرة الحسابات المحاسبية وأرصدتها"
+          icon={<BookOpen className="w-5 h-5 text-amber-600" />}
+          iconBg="bg-amber-100"
+          actions={
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setExpanded(new Set(allFlat.map(a => a.id)))}>توسيع الكل</Button>
+              <Button variant="outline" size="sm" onClick={() => setExpanded(new Set())}>طي الكل</Button>
+              <Button onClick={openAdd}><Plus className="w-4 h-4" /> حساب جديد</Button>
+            </div>
+          }
+        />
+
+        {/* Type stats */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {typeStats.map(s => {
+            const meta = TYPE_META[s.type];
+            return (
+              <button key={s.type}
+                onClick={() => setTypeFilter(typeFilter === s.type ? '' : s.type)}
+                className={cn('rounded-2xl p-3 border text-center transition-all hover:shadow-sm',
+                  typeFilter === s.type ? 'border-blue-300 bg-blue-50 shadow-sm' : 'border-slate-100 bg-white'
+                )}>
+                <p className={cn('text-lg font-bold', meta.color)}>{s.count}</p>
+                <p className="text-xs text-slate-500 mt-0.5 font-medium">{meta.label}</p>
+              </button>
+            );
+          })}
         </div>
 
-      {/* فلاتر البحث */}
-      <Card className="card-premium border-0 bg-white/80 backdrop-blur-sm">
-        <CardContent className="p-4">
-          <div className="flex flex-col md:flex-row gap-4 items-end">
-            <div className="flex-1 w-full">
-              <label className="block text-sm font-medium text-gray-600 mb-2">البحث الذكي</label>
-              <div className="relative group">
-                <Search className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 group-hover:text-primary-500 transition-colors" />
-                <Input
-                  placeholder="ابحث باسم أو كود الحساب..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pr-12 h-12 bg-gray-50 border-gray-200 focus:bg-white rounded-xl transition-all shadow-sm"
-                />
-              </div>
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-50">
+            <div className="relative">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input placeholder="بحث بالاسم أو الكود..."
+                value={search} onChange={e => { setSearch(e.target.value); if (e.target.value) setExpanded(new Set(allFlat.map(a => a.id))); }}
+                className="h-9 pr-9 pl-4 w-64 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15 focus:bg-white transition-all"
+              />
             </div>
-            <div className="w-full md:w-56">
-              <label className="block text-sm font-medium text-gray-600 mb-2">نوع الحساب</label>
-              <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger className="h-12 bg-gray-50 border-gray-200 rounded-xl shadow-sm">
-                  <SelectValue placeholder="جميع الأنواع" />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl shadow-lg border-0">
-                  <SelectItem value="all_types">جميع الأنواع</SelectItem>
-                  <SelectItem value="assets">أصول</SelectItem>
-                  <SelectItem value="liabilities">خصوم</SelectItem>
-                  <SelectItem value="equity">حقوق ملكية</SelectItem>
-                  <SelectItem value="revenue">إيرادات</SelectItem>
-                  <SelectItem value="expenses">مصروفات</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-full md:w-56">
-              <label className="block text-sm font-medium text-gray-600 mb-2">طبيعة الحساب</label>
-              <Select value={filterNature} onValueChange={setFilterNature}>
-                <SelectTrigger className="h-12 bg-gray-50 border-gray-200 rounded-xl shadow-sm">
-                  <SelectValue placeholder="جميع الطبائع" />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl shadow-lg border-0">
-                  <SelectItem value="all_natures">جميع الطبائع</SelectItem>
-                  <SelectItem value="debit">مدين</SelectItem>
-                  <SelectItem value="credit">دائن</SelectItem>
-                </SelectContent>
-              </Select>
+            <div className="flex items-center gap-2">
+              {typeFilter && <Button size="sm" variant="outline" onClick={() => setTypeFilter('')}><X className="w-3 h-3" /> مسح الفلتر</Button>}
+              <span className="text-xs text-slate-400">{allFlat.length} حساب</span>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* جدول الحسابات */}
-      <Card className="card-premium overflow-hidden border-0">
-        <CardHeader className="bg-gray-50/50 border-b border-gray-100 py-4">
-          <CardTitle className="text-lg font-semibold text-gray-700 flex items-center gap-2">
-            <Layers className="w-5 h-5 text-gray-400" />
-            شجرة الحسابات
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="bg-white">
-            <div className="grid grid-cols-12 gap-2 p-4 bg-gray-50/80 font-medium border-b text-gray-600 text-sm">
-              <div className="col-span-2">الكود</div>
-              <div className="col-span-3">اسم الحساب</div>
-              <div className="col-span-2">النوع</div>
-              <div className="col-span-2">الطبيعة</div>
-              <div className="col-span-1 text-left">الرصيد</div>
-              <div className="col-span-2 text-right">إجراءات</div>
-            </div>
-            <div className="divide-y divide-gray-100">
-              {filteredAccounts.map(account => renderAccountRow(account))}
-            </div>
+          {/* Table header */}
+          <div className="flex items-center gap-2 px-4 py-2 bg-slate-50 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+            <div className="w-5" />
+            <div className="w-4" />
+            <div className="w-16">الكود</div>
+            <div className="flex-1">اسم الحساب</div>
+            <div className="hidden sm:block w-20">النوع</div>
+            <div className="hidden md:block w-12">الطبيعة</div>
+            <div className="w-28 text-left">الرصيد</div>
+            <div className="w-2" />
+            <div className="w-16" />
           </div>
-        </CardContent>
-      </Card>
 
-      {/* نافذة إضافة/تعديل حساب */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4">
-          <Card className="w-full max-w-xl shadow-2xl border-0 overflow-hidden rounded-2xl animate-slide-in">
-            <CardHeader className="bg-gradient-to-r from-amber-500 to-amber-600 text-white p-6">
-              <CardTitle className="text-xl flex items-center gap-2">
-                <Plus className="w-5 h-5" />
-                {editingAccount ? 'تعديل بيانات الحساب' : 'إضافة حساب جديد'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-6 bg-gray-50 max-h-[75vh] overflow-y-auto custom-scrollbar">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">كود الحساب</label>
-                  <Input
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    placeholder="مثال: 1111"
-                    className="bg-white rounded-xl h-11 border-gray-200 ltr"
-                  />
+          {loading ? (
+            <div className="p-6 space-y-3 animate-pulse">
+              {[1, 2, 3, 4, 5].map(i => <div key={i} className="h-10 skeleton rounded-xl" />)}
+            </div>
+          ) : displayAccounts.length === 0 ? (
+            <div className="empty-state py-16">
+              <div className="empty-state-icon"><BookOpen className="w-6 h-6" /></div>
+              <p className="text-sm font-semibold text-slate-600">لا توجد حسابات</p>
+            </div>
+          ) : filtered ? (
+            /* Flat list when searching */
+            filtered.map(a => {
+              const meta = TYPE_META[a.account_type as AccType];
+              return (
+                <div key={a.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-50 hover:bg-slate-50/60 transition-colors group">
+                  <div className="w-5" /><FileText className="w-4 h-4 text-slate-300 shrink-0" />
+                  <span className="font-mono text-xs text-slate-500 w-16 shrink-0">{a.code}</span>
+                  <span className="flex-1 text-sm font-medium text-slate-800 truncate">{a.name}</span>
+                  {meta && <Badge variant={meta.variant as any} className="hidden sm:inline-flex shrink-0">{meta.label}</Badge>}
+                  <span className="hidden md:inline text-xs text-slate-400 w-12 shrink-0">{a.account_nature === 'debit' ? 'مدين' : 'دائن'}</span>
+                  <span className={cn('text-sm font-bold numeric w-28 text-left shrink-0', a.balance > 0 ? 'text-emerald-600' : a.balance < 0 ? 'text-rose-600' : 'text-slate-400')}>{fmt(a.balance)}</span>
+                  <span className={cn('w-2 h-2 rounded-full shrink-0', a.is_active ? 'bg-emerald-400' : 'bg-slate-200')} />
+                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                    <Button variant="ghost" size="icon-sm" onClick={() => openEdit(a)}><Edit className="w-3.5 h-3.5 text-amber-500" /></Button>
+                    <Button variant="ghost-destructive" size="icon-sm" onClick={() => handleDelete(a.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">الرصيد الافتتاحي</label>
-                  <Input
-                    type="number"
-                    value={formData.balance}
-                    onChange={(e) => setFormData({ ...formData, balance: e.target.value })}
-                    placeholder="0.00"
-                    className="bg-white rounded-xl h-11 border-gray-200"
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <label className="text-sm font-semibold text-gray-700">اسم الحساب (عربي)</label>
-                  <Input
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="اسم الحساب بالعربية"
-                    className="bg-white rounded-xl h-11 border-gray-200"
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <label className="text-sm font-semibold text-gray-700">الاسم بالإنجليزية (اختياري)</label>
-                  <Input
-                    value={formData.name_en}
-                    onChange={(e) => setFormData({ ...formData, name_en: e.target.value })}
-                    placeholder="Account name in English"
-                    className="bg-white rounded-xl h-11 border-gray-200 ltr"
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <label className="text-sm font-semibold text-gray-700">الحساب الرئيسي</label>
-                  <Select value={formData.parent_id} onValueChange={(value) => setFormData({ ...formData, parent_id: value })}>
-                    <SelectTrigger className="bg-white rounded-xl h-11 border-gray-200">
-                      <SelectValue placeholder="اختر الحساب الرئيسي (إن وجد)" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl shadow-lg border-0 max-h-60">
+              );
+            })
+          ) : (
+            tree.map(a => renderRow(a))
+          )}
+        </div>
+      </div>
+
+      {/* Modal */}
+      {showModal && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowModal(false)}>
+          <div className="modal-panel max-w-xl">
+            <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-l from-amber-600 to-amber-500 text-white">
+              <h2 className="font-bold text-lg flex items-center gap-2"><BookOpen className="w-5 h-5" />{editing ? 'تعديل الحساب' : 'إضافة حساب جديد'}</h2>
+              <button onClick={() => setShowModal(false)} className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition-colors"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">كود الحساب</label><Input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className="bg-white" dir="ltr" /></div>
+                <div className="space-y-1.5"><label className="text-xs font-semibold text-slate-600">الرصيد الافتتاحي</label><Input type="number" value={form.balance} onChange={e => setForm({ ...form, balance: e.target.value })} className="bg-white" /></div>
+                <div className="space-y-1.5 col-span-2"><label className="text-xs font-semibold text-slate-600">اسم الحساب (عربي) *</label><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="bg-white" /></div>
+                <div className="space-y-1.5 col-span-2"><label className="text-xs font-semibold text-slate-600">الاسم الإنجليزي (اختياري)</label><Input value={form.name_en} onChange={e => setForm({ ...form, name_en: e.target.value })} className="bg-white" dir="ltr" /></div>
+                <div className="space-y-1.5 col-span-2">
+                  <label className="text-xs font-semibold text-slate-600">الحساب الرئيسي</label>
+                  <Select value={form.parent_id} onValueChange={v => setForm({ ...form, parent_id: v })}>
+                    <SelectTrigger className="bg-white h-9 rounded-xl border-slate-200 text-sm"><SelectValue placeholder="بدون حساب رئيسي" /></SelectTrigger>
+                    <SelectContent className="max-h-60">
                       <SelectItem value="none">بدون حساب رئيسي</SelectItem>
-                      {allAccounts.map(acc => (
-                        <SelectItem key={acc.id} value={acc.id.toString()}>
-                          {acc.code} - {acc.name}
-                        </SelectItem>
-                      ))}
+                      {allFlat.map(a => <SelectItem key={a.id} value={a.id.toString()}>{a.code} — {a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">نوع الحساب</label>
-                  <Select value={formData.account_type} onValueChange={(value) => setFormData({ ...formData, account_type: value })}>
-                    <SelectTrigger className="bg-white rounded-xl h-11 border-gray-200">
-                      <SelectValue placeholder="اختر النوع" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl shadow-lg border-0">
-                      <SelectItem value="assets">أصول</SelectItem>
-                      <SelectItem value="liabilities">خصوم</SelectItem>
-                      <SelectItem value="equity">حقوق ملكية</SelectItem>
-                      <SelectItem value="revenue">إيرادات</SelectItem>
-                      <SelectItem value="expenses">مصروفات</SelectItem>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600">نوع الحساب</label>
+                  <Select value={form.account_type} onValueChange={v => setForm({ ...form, account_type: v })}>
+                    <SelectTrigger className="bg-white h-9 rounded-xl border-slate-200 text-sm"><SelectValue placeholder="اختر النوع" /></SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(TYPE_META).map(([k, m]) => <SelectItem key={k} value={k}>{m.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">طبيعة الحساب</label>
-                  <Select value={formData.account_nature} onValueChange={(value) => setFormData({ ...formData, account_nature: value })}>
-                    <SelectTrigger className="bg-white rounded-xl h-11 border-gray-200">
-                      <SelectValue placeholder="اختر الطبيعة" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl shadow-lg border-0">
-                      <SelectItem value="debit">مدين</SelectItem>
-                      <SelectItem value="credit">دائن</SelectItem>
-                    </SelectContent>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600">طبيعة الحساب</label>
+                  <Select value={form.account_nature} onValueChange={v => setForm({ ...form, account_nature: v })}>
+                    <SelectTrigger className="bg-white h-9 rounded-xl border-slate-200 text-sm"><SelectValue placeholder="اختر الطبيعة" /></SelectTrigger>
+                    <SelectContent><SelectItem value="debit">مدين</SelectItem><SelectItem value="credit">دائن</SelectItem></SelectContent>
                   </Select>
                 </div>
-                <div className="flex items-center gap-3 md:col-span-2 bg-white p-4 rounded-xl border border-gray-200 mt-2">
-                  <input
-                    type="checkbox"
-                    id="isActive"
-                    checked={formData.is_active}
-                    onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                    className="w-5 h-5 text-amber-600 rounded focus:ring-amber-500 border-gray-300"
-                  />
-                  <label htmlFor="isActive" className="text-sm font-bold text-gray-700 cursor-pointer">
-                    حساب نشط (يمكن استخدامه في القيود)
-                  </label>
+                <div className="flex items-center gap-2 bg-white p-3 rounded-xl border border-slate-200 col-span-2">
+                  <input type="checkbox" id="acc-active" checked={form.is_active as boolean} onChange={e => setForm({ ...form, is_active: e.target.checked })} className="w-4 h-4 text-amber-600 rounded" />
+                  <label htmlFor="acc-active" className="text-sm font-semibold text-slate-700 cursor-pointer">حساب نشط (يمكن استخدامه في القيود)</label>
                 </div>
               </div>
-              <div className="flex gap-3 justify-end mt-8 pt-6 border-t border-gray-200">
-                <Button variant="outline" onClick={() => setShowAddModal(false)} className="rounded-xl px-6 h-11 font-medium text-gray-600 bg-white">
-                  إلغاء
-                </Button>
-                <Button onClick={handleSubmit} className="rounded-xl px-8 h-11 font-medium bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-200">
-                  {editingAccount ? 'تحديث الحساب' : 'إضافة الحساب'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-white">
+              <Button variant="outline" onClick={() => setShowModal(false)}>إلغاء</Button>
+              <Button variant="warning" onClick={handleSave} loading={saving}>{editing ? 'تحديث' : 'إضافة'}</Button>
+            </div>
+          </div>
         </div>
       )}
-    </div>
     </Layout>
   );
 }

@@ -4,41 +4,44 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
-  Home,
-  BookOpen,
-  ShoppingCart,
-  Package,
-  Wallet,
-  Receipt,
-  FileText,
-  Users,
-  Settings,
-  LogOut,
-  TrendingUp,
-  Building2,
-  Truck,
-  ChevronDown,
-  ChevronRight,
-  Warehouse,
-  ClipboardCheck,
-  BarChart3,
-  Box,
-  ArrowLeftRight
+  Home, BookOpen, ShoppingCart, Package, Wallet, Receipt,
+  FileText, Users, Settings, LogOut, TrendingUp, Building2,
+  Truck, ChevronDown, Warehouse, BarChart3, Box,
+  DollarSign, CreditCard, ArrowRightLeft, ClipboardList,
+  ChevronLeft, LayoutDashboard, Ruler, ShoppingBag, Activity, HardDrive, Bell
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-const menuItems = [
+interface NavChild {
+  title: string;
+  href: string;
+  badge?: string;
+}
+
+interface NavItem {
+  title: string;
+  href?: string;
+  icon: React.ElementType;
+  children?: NavChild[];
+  badge?: string;
+  section?: string;
+}
+
+const navConfig: NavItem[] = [
   {
-    title: 'الرئيسية',
+    section: 'الرئيسية',
+    title: 'لوحة التحكم',
     href: '/',
-    icon: Home,
+    icon: LayoutDashboard,
   },
   {
+    section: 'المعاملات',
     title: 'المبيعات',
-    icon: ShoppingCart,
+    icon: TrendingUp,
     children: [
       { title: 'فواتير البيع', href: '/sales' },
       { title: 'مرتجعات البيع', href: '/sales-returns' },
+      { title: 'عروض الأسعار', href: '/price-quotes' },
     ],
   },
   {
@@ -47,6 +50,7 @@ const menuItems = [
     children: [
       { title: 'فواتير الشراء', href: '/purchases' },
       { title: 'مرتجعات الشراء', href: '/purchase-returns' },
+      { title: 'أوامر الشراء', href: '/purchase-orders' },
     ],
   },
   {
@@ -59,6 +63,7 @@ const menuItems = [
     ],
   },
   {
+    section: 'المالية',
     title: 'السندات',
     icon: Receipt,
     children: [
@@ -75,6 +80,12 @@ const menuItems = [
     ],
   },
   {
+    title: 'المصروفات',
+    href: '/expenses',
+    icon: DollarSign,
+  },
+  {
+    section: 'السجلات',
     title: 'دليل الحسابات',
     href: '/accounts',
     icon: BookOpen,
@@ -95,125 +106,262 @@ const menuItems = [
     icon: Box,
   },
   {
-    title: 'التقارير',
-    icon: FileText,
+    title: 'وحدات القياس',
+    href: '/units',
+    icon: Ruler,
+  },
+  {
+    section: 'التقارير',
+    title: 'التقارير المالية',
+    icon: BarChart3,
     children: [
       { title: 'قائمة الدخل', href: '/reports/income-statement' },
       { title: 'الميزانية العمومية', href: '/reports/balance-sheet' },
       { title: 'ميزان المراجعة', href: '/reports/trial-balance' },
       { title: 'كشف الحساب', href: '/reports/account-statement' },
+      { title: 'أرصدة المخزون', href: '/inventory/reports' },
     ],
   },
   {
-    title: 'الإدارة',
+    section: 'الإدارة',
+    title: 'المستخدمون',
+    href: '/admin/users',
     icon: Settings,
-    children: [
-      { title: 'المستخدمون', href: '/admin/users' },
-      { title: 'بيانات الشركة', href: '/admin/company' },
-      { title: 'المصروفات', href: '/expenses' },
-    ],
+  },
+  {
+    title: 'بيانات الشركة',
+    href: '/admin/company',
+    icon: Building2,
+  },
+  {
+    title: 'النسخ الاحتياطية',
+    href: '/admin/backups',
+    icon: HardDrive,
+  },
+  {
+    title: 'سجل العمليات',
+    href: '/activity-log',
+    icon: Activity,
   },
 ];
 
+function isChildActive(children: NavChild[], pathname: string) {
+  return children.some(c => pathname === c.href || pathname.startsWith(c.href + '/'));
+}
+
 export function Sidebar() {
   const pathname = usePathname();
-  const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const initial = new Set<string>();
+    navConfig.forEach(item => {
+      if (item.children && isChildActive(item.children, pathname)) {
+        initial.add(item.title);
+      }
+    });
+    return initial;
+  });
+  const [collapsed, setCollapsed] = useState(false);
 
-  const toggleExpanded = (title: string) => {
-    const newExpanded = new Set(expandedItems);
-    if (newExpanded.has(title)) {
-      newExpanded.delete(title);
-    } else {
-      newExpanded.add(title);
-    }
-    setExpandedItems(newExpanded);
+  // Auto-expand active group when route changes
+  useEffect(() => {
+    navConfig.forEach(item => {
+      if (item.children && isChildActive(item.children, pathname)) {
+        setExpanded(prev => new Set(prev).add(item.title));
+      }
+    });
+  }, [pathname]);
+
+  const toggle = (title: string) => {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      next.has(title) ? next.delete(title) : next.add(title);
+      return next;
+    });
   };
 
-  return (
-    <div className="flex h-full w-64 flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800 text-slate-300 shadow-2xl z-20">
-      <div className="flex h-20 items-center justify-center border-b border-slate-700/50 bg-slate-950/20">
-        <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">نظام الإدارة والمحاسبة</h1>
-      </div>
-      
-      <nav className="flex-1 overflow-y-auto py-6 custom-scrollbar">
-        <ul className="space-y-1.5 px-3">
-          {menuItems.map((item) => {
-            const isActive = item.href ? pathname === item.href : false;
-            const isExpanded = expandedItems.has(item.title);
-            const hasChildren = item.children && item.children.length > 0;
+  // Group items by section
+  const sections: { label: string | null; items: NavItem[] }[] = [];
+  let currentSection: { label: string | null; items: NavItem[] } = { label: null, items: [] };
 
-            if (hasChildren) {
-              return (
-                <li key={item.title}>
-                  <button
-                    onClick={() => toggleExpanded(item.title)}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 hover:bg-white/10 hover:text-white group",
-                      isActive && "bg-gradient-to-r from-primary-600/80 to-primary-600/20 text-white border-r-4 border-primary-500 shadow-lg shadow-primary-900/20"
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <item.icon className={cn("h-5 w-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-primary-300" : "text-slate-400 group-hover:text-primary-400")} />
-                      <span>{item.title}</span>
-                    </div>
-                    {isExpanded ? (
-                      <ChevronDown className="h-4 w-4" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4" />
-                    )}
-                  </button>
-                  
-                  {isExpanded && (
-                    <ul className="mt-1 space-y-1 pr-6 border-r-2 border-slate-700/50 mr-4">
-                      {item.children.map((child) => {
-                        const isChildActive = pathname === child.href;
-                        return (
-                          <li key={child.href}>
+  navConfig.forEach(item => {
+    if (item.section) {
+      if (currentSection.items.length > 0 || currentSection.label) {
+        sections.push(currentSection);
+      }
+      currentSection = { label: item.section, items: [item] };
+    } else {
+      currentSection.items.push(item);
+    }
+  });
+  if (currentSection.items.length > 0) sections.push(currentSection);
+
+  return (
+    <aside
+      className={cn(
+        'flex flex-col h-screen bg-[#0F172A] border-l border-white/[0.06] transition-all duration-300 ease-in-out z-20 shrink-0',
+        collapsed ? 'w-[64px]' : 'w-[260px]'
+      )}
+    >
+      {/* ─── Logo ─── */}
+      <div className="flex h-[64px] items-center justify-between px-4 border-b border-white/[0.06] shrink-0">
+        {!collapsed && (
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 shadow-lg shadow-blue-900/50 shrink-0">
+              <BarChart3 className="w-4 h-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-white text-sm font-bold leading-tight truncate">نظام المحاسبة</p>
+              <p className="text-slate-500 text-[10px] leading-tight">الإصدار 2.0</p>
+            </div>
+          </div>
+        )}
+        {collapsed && (
+          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 shadow-lg shadow-blue-900/50 mx-auto">
+            <BarChart3 className="w-4 h-4 text-white" />
+          </div>
+        )}
+        {!collapsed && (
+          <button
+            onClick={() => setCollapsed(true)}
+            className="text-slate-500 hover:text-slate-300 transition-colors p-1 rounded-md hover:bg-white/5"
+            title="طي القائمة"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* ─── Expand button when collapsed ─── */}
+      {collapsed && (
+        <button
+          onClick={() => setCollapsed(false)}
+          className="mt-2 mx-auto flex items-center justify-center w-8 h-8 rounded-md text-slate-500 hover:text-slate-300 hover:bg-white/5 transition-colors"
+          title="توسيع القائمة"
+        >
+          <ChevronLeft className="w-4 h-4 rotate-180" />
+        </button>
+      )}
+
+      {/* ─── Nav ─── */}
+      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5 scrollbar-none">
+        {sections.map((section, si) => (
+          <div key={si} className="mb-1">
+            {/* Section Label */}
+            {section.label && !collapsed && (
+              <p className="sidebar-section-label">{section.label}</p>
+            )}
+            {section.label && collapsed && <div className="my-1 mx-2 h-px bg-white/[0.06]" />}
+
+            {section.items.map(item => {
+              const isActive = item.href
+                ? pathname === item.href
+                : item.children
+                  ? isChildActive(item.children, pathname)
+                  : false;
+              const isOpen = expanded.has(item.title);
+
+              if (item.children) {
+                return (
+                  <div key={item.title}>
+                    <button
+                      onClick={() => !collapsed && toggle(item.title)}
+                      className={cn(
+                        'sidebar-nav-item w-full justify-between',
+                        isActive && !isOpen && 'bg-white/[0.07] text-slate-200',
+                        collapsed && 'justify-center px-0'
+                      )}
+                      title={collapsed ? item.title : undefined}
+                    >
+                      <div className={cn('flex items-center gap-3', collapsed && 'justify-center w-full')}>
+                        <item.icon className="nav-icon w-[18px] h-[18px] shrink-0" />
+                        {!collapsed && <span className="truncate">{item.title}</span>}
+                      </div>
+                      {!collapsed && (
+                        <ChevronDown
+                          className={cn(
+                            'w-3.5 h-3.5 text-slate-500 transition-transform duration-200 shrink-0',
+                            isOpen && 'rotate-180'
+                          )}
+                        />
+                      )}
+                    </button>
+
+                    {/* Sub-items */}
+                    {isOpen && !collapsed && (
+                      <div className="mt-0.5 mb-1 space-y-0.5 animate-fade-down">
+                        {item.children.map(child => {
+                          const childActive = pathname === child.href;
+                          return (
                             <Link
+                              key={child.href}
                               href={child.href}
                               className={cn(
-                                "block rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 hover:bg-white/5 hover:text-white hover:translate-x-1",
-                                isChildActive ? "text-white bg-white/10" : "text-slate-400"
+                                'flex items-center gap-2 pr-9 pl-3 py-2 rounded-lg text-sm transition-all duration-150 group',
+                                childActive
+                                  ? 'text-white bg-blue-600/20 font-medium'
+                                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.05]'
                               )}
                             >
-                              {child.title}
+                              <span
+                                className={cn(
+                                  'w-1.5 h-1.5 rounded-full shrink-0 transition-colors',
+                                  childActive ? 'bg-blue-400' : 'bg-slate-600 group-hover:bg-slate-400'
+                                )}
+                              />
+                              <span className="truncate">{child.title}</span>
+                              {child.badge && (
+                                <span className="mr-auto text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded-full font-semibold">
+                                  {child.badge}
+                                </span>
+                              )}
                             </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </li>
-              );
-            }
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
-            return (
-              <li key={item.href || item.title}>
+              return (
                 <Link
-                  href={item.href || '#'}
+                  key={item.href}
+                  href={item.href!}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 hover:bg-white/10 hover:text-white group",
-                    isActive && "bg-gradient-to-r from-primary-600/80 to-primary-600/20 text-white border-r-4 border-primary-500 shadow-lg shadow-primary-900/20"
+                    'sidebar-nav-item',
+                    isActive && 'active',
+                    collapsed && 'justify-center px-0'
                   )}
+                  title={collapsed ? item.title : undefined}
                 >
-                  <item.icon className={cn("h-5 w-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-primary-300" : "text-slate-400 group-hover:text-primary-400")} />
-                  <span>{item.title}</span>
+                  <item.icon className="nav-icon w-[18px] h-[18px] shrink-0" />
+                  {!collapsed && <span className="truncate">{item.title}</span>}
+                  {!collapsed && item.badge && (
+                    <span className="mr-auto text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded-full font-semibold">
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
-              </li>
-            );
-          })}
-        </ul>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      <div className="border-t border-slate-700/50 p-4 bg-slate-950/20">
+      {/* ─── Footer ─── */}
+      <div className="shrink-0 border-t border-white/[0.06] p-2">
         <Link
           href="/login"
-          className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-rose-400 transition-all duration-200 hover:bg-rose-500/10 hover:text-rose-300 group"
+          className={cn(
+            'sidebar-nav-item text-rose-400 hover:text-rose-300 hover:bg-rose-500/10',
+            collapsed && 'justify-center px-0'
+          )}
+          title={collapsed ? 'تسجيل الخروج' : undefined}
         >
-          <LogOut className="h-5 w-5 transition-transform duration-200 group-hover:-translate-x-1" />
-          <span>تسجيل الخروج</span>
+          <LogOut className="w-[18px] h-[18px] shrink-0" />
+          {!collapsed && <span>تسجيل الخروج</span>}
         </Link>
       </div>
-    </div>
+    </aside>
   );
 }
