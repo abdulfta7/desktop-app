@@ -95,64 +95,92 @@ export async function POST(
 
       // 4. تحديث رصيد الخزينة بالمبلغ المدفوع فعلاً
       if ((invoice.paid_amount || 0) > 0) {
-        db.prepare('UPDATE cash_accounts SET current_balance = current_balance + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1')
-          .run(invoice.paid_amount);
+        const cashAccount = db.prepare('SELECT id FROM cash_accounts WHERE id = 1').get();
+        if (cashAccount) {
+          db.prepare('UPDATE cash_accounts SET current_balance = current_balance + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1')
+            .run(invoice.paid_amount);
+        } else {
+          // إنشاء خزينة افتراضية إذا لم تكن موجودة
+          db.prepare('INSERT INTO cash_accounts (name, account_number, current_balance, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)')
+            .run('الخزينة الرئيسية', 'CA-001', invoice.paid_amount);
+        }
       }
 
       // 5. إنشاء القيد المحاسبي
       const entryNumber = `JE-SI-${Date.now()}`;
-      const accountRows = db.prepare(`
-        SELECT id, code FROM chart_of_accounts
-        WHERE code IN ('1131','1111','411','51','1141','2121')
-      `).all() as any[];
+      
+      // التحقق من وجود جدول الحسابات
+      const tableExists = db.prepare(`
+        SELECT name FROM sqlite_master 
+        WHERE type='table' AND name='chart_of_accounts'
+      `).get();
+      
+      let journalEntryId: number | null = null;
+      
+      if (tableExists) {
+        const accountRows = db.prepare(`
+          SELECT id, code FROM chart_of_accounts
+          WHERE code IN ('1131','1111','411','51','1141','2121')
+        `).all() as any[];
 
-      const acMap: Record<string, number> = {};
-      accountRows.forEach((a: any) => { acMap[a.code] = a.id; });
+        const acMap: Record<string, number> = {};
+        accountRows.forEach((a: any) => { acMap[a.code] = a.id; });
 
-      const journalResult = db.prepare(`
-        INSERT INTO journal_entries
-          (entry_number, entry_date, description, status, total_debit, total_credit, created_by, posted_by, posted_at)
-        VALUES (?, ?, ?, 'posted', ?, ?, ?, ?, CURRENT_TIMESTAMP)
-      `).run(
-        entryNumber,
-        invoice.invoice_date,
-        `فاتورة بيع رقم ${invoice.invoice_number} - ${invoice.customer_name}`,
-        invoice.total + totalCOGS,
-        invoice.total + totalCOGS,
-        userId, userId
-      );
+        // التحقق من وجود جداول القيود المحاسبية
+        const journalTablesExist = db.prepare(`
+          SELECT name FROM sqlite_master 
+          WHERE type='table' AND name IN ('journal_entries', 'journal_entry_details')
+        `).all();
+        
+        if (journalTablesExist.length === 2) {
+          const journalResult = db.prepare(`
+            INSERT INTO journal_entries
+              (entry_number, entry_date, description, status, total_debit, total_credit, created_by, posted_by, posted_at)
+            VALUES (?, ?, ?, 'posted', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          `).run(
+            entryNumber,
+            invoice.invoice_date,
+            `فاتورة بيع رقم ${invoice.invoice_number} - ${invoice.customer_name}`,
+            invoice.total + totalCOGS,
+            invoice.total + totalCOGS,
+            userId, userId
+          );
 
-      const jid = journalResult.lastInsertRowid;
+          const jid = journalResult.lastInsertRowid as number;
 
-      // مدين: الخزينة (المبلغ المدفوع)
-      if ((invoice.paid_amount || 0) > 0 && acMap['1111']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
-          .run(jid, acMap['1111'], `نقدية فاتورة بيع ${invoice.invoice_number}`, invoice.paid_amount);
-      }
-      // مدين: العملاء (المبلغ المتبقي)
-      if ((invoice.remaining_amount || 0) > 0 && acMap['1131']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
-          .run(jid, acMap['1131'], `ذمم عميل فاتورة بيع ${invoice.invoice_number}`, invoice.remaining_amount);
-      }
-      // مدين: تكلفة البضاعة المباعة
-      if (totalCOGS > 0 && acMap['51']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
-          .run(jid, acMap['51'], `تكلفة مبيعات فاتورة ${invoice.invoice_number}`, totalCOGS);
-      }
-      // دائن: المبيعات
-      if (acMap['411']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
-          .run(jid, acMap['411'], `إيراد مبيعات فاتورة ${invoice.invoice_number}`, invoice.subtotal - (invoice.discount || 0));
-      }
-      // دائن: الضريبة
-      if ((invoice.tax || 0) > 0 && acMap['2121']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
-          .run(jid, acMap['2121'], `ضريبة مبيعات فاتورة ${invoice.invoice_number}`, invoice.tax);
-      }
-      // دائن: المخزون (تكلفة البضاعة)
-      if (totalCOGS > 0 && acMap['1141']) {
-        db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
-          .run(jid, acMap['1141'], `مخزون مباع فاتورة ${invoice.invoice_number}`, totalCOGS);
+          // مدين: الخزينة (المبلغ المدفوع)
+          if ((invoice.paid_amount || 0) > 0 && acMap['1111']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
+              .run(jid, acMap['1111'], `نقدية فاتورة بيع ${invoice.invoice_number}`, invoice.paid_amount);
+          }
+          // مدين: العملاء (المبلغ المتبقي)
+          if ((invoice.remaining_amount || 0) > 0 && acMap['1131']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
+              .run(jid, acMap['1131'], `ذمم عميل فاتورة بيع ${invoice.invoice_number}`, invoice.remaining_amount);
+          }
+          // مدين: تكلفة البضاعة المباعة
+          if (totalCOGS > 0 && acMap['51']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, ?, 0)')
+              .run(jid, acMap['51'], `تكلفة مبيعات فاتورة ${invoice.invoice_number}`, totalCOGS);
+          }
+          // دائن: المبيعات
+          if (acMap['411']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
+              .run(jid, acMap['411'], `إيراد مبيعات فاتورة ${invoice.invoice_number}`, invoice.subtotal - (invoice.discount || 0));
+          }
+          // دائن: الضريبة
+          if ((invoice.tax || 0) > 0 && acMap['2121']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
+              .run(jid, acMap['2121'], `ضريبة مبيعات فاتورة ${invoice.invoice_number}`, invoice.tax);
+          }
+          // دائن: المخزون (تكلفة البضاعة)
+          if (totalCOGS > 0 && acMap['1141']) {
+            db.prepare('INSERT INTO journal_entry_details (journal_entry_id, account_id, description, debit, credit) VALUES (?, ?, ?, 0, ?)')
+              .run(jid, acMap['1141'], `مخزون مباع فاتورة ${invoice.invoice_number}`, totalCOGS);
+          }
+
+          journalEntryId = jid;
+        }
       }
 
       // 6. تحديث حالة الفاتورة
@@ -160,17 +188,17 @@ export async function POST(
         UPDATE sales_invoices
         SET status = 'posted', journal_entry_id = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(jid, invoiceId);
+      `).run(journalEntryId, invoiceId);
 
-      return jid;
+      return journalEntryId;
     });
 
-    const journalEntryId = postTransaction();
+    const result = postTransaction();
 
     return NextResponse.json({
       success: true,
       message: 'تم ترحيل فاتورة البيع بنجاح وتحديث المخزون',
-      data: { journalEntryId },
+      data: { journalEntryId: result },
     });
 
   } catch (error) {

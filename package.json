@@ -65,10 +65,11 @@
     "files": [
       "next.config.js",
       "package.json",
-      "out/**",
+      ".next/**",
       "src/**",
       "electron/**",
-      "public/**"
+      "public/**",
+      "node_modules/**"
     ],
     "mac": {
       "target": "dmg",

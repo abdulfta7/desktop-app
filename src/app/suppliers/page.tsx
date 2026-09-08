@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +9,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Layout } from '@/components/layout/layout';
 import { useToast } from '@/components/ui/toast';
-import { Building2, Plus, Edit, Trash2, Search, Phone, Mail, MapPin, X } from 'lucide-react';
+import { Building2, Plus, Edit, Trash2, Search, Phone, Mail, MapPin, X, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Supplier {
@@ -25,6 +26,7 @@ const emptyForm = () => ({
 });
 
 export default function SuppliersPage() {
+  const router = useRouter();
   const { success, error: toastError } = useToast();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -160,6 +162,7 @@ export default function SuppliersPage() {
                       <td><Badge variant={s.status === 'active' ? 'success' : 'danger'} dot>{s.status === 'active' ? 'نشط' : 'غير نشط'}</Badge></td>
                       <td>
                         <div className="flex items-center justify-center gap-1">
+                          <Button variant="ghost" size="icon-sm" onClick={() => router.push(`/suppliers/${s.id}/statement`)} title="كشف الحساب"><FileText className="w-3.5 h-3.5 text-blue-500" /></Button>
                           <Button variant="ghost" size="icon-sm" onClick={() => openEdit(s)}><Edit className="w-3.5 h-3.5 text-amber-500" /></Button>
                           <Button variant="ghost-destructive" size="icon-sm" onClick={() => handleDelete(s.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
                         </div>

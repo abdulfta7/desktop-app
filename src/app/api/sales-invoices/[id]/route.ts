@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute, transaction } from '@/lib/db';
-import { getDatabase } from '@/lib/db-sqlite';
+import { getDatabase, query as sqliteQuery } from '@/lib/db-sqlite';
 
 // الحصول على فاتورة بيع مع تفاصيلها
 export async function GET(
@@ -66,6 +66,8 @@ export async function PUT(
   try {
     const invoiceId = parseInt(params.id);
     const body = await request.json();
+    console.log('بيانات تعديل الفاتورة:', body);
+    
     const {
       invoice_date, customer_id, warehouse_id, sales_representative,
       payment_method, paid_amount = 0, due_date, items, discount, tax_rate, notes, status
@@ -89,21 +91,62 @@ export async function PUT(
 
     // التحقق من المخزون في حالة تعديل الفاتورة
     if (items && items.length > 0) {
+      // الحصول على التفاصيل القديمة لحساب الفرق - استخدام استعلام متزامن
+      const oldDetails = sqliteQuery(`
+        SELECT product_id, quantity 
+        FROM sales_invoice_details 
+        WHERE sales_invoice_id = ?
+      `, [invoiceId]) as any[];
+      
+      const oldQuantities: Record<number, number> = {};
+      if (Array.isArray(oldDetails)) {
+        oldDetails.forEach(d => {
+          oldQuantities[d.product_id] = (oldQuantities[d.product_id] || 0) + d.quantity;
+        });
+      }
+
+      console.log('تعديل فاتورة:', { invoiceId, oldQuantities, oldDetails, items });
+
       for (const item of items) {
         if (!item.product_id) continue;
-        const balance = await query('SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?', [parseInt(item.product_id), parseInt(warehouse_id)]);
+        const balance = sqliteQuery('SELECT quantity FROM inventory_balance WHERE product_id = ? AND warehouse_id = ?', [parseInt(item.product_id), parseInt(warehouse_id)]);
         const available = balance.length > 0 ? balance[0].quantity : 0;
-        if (parseFloat(item.quantity) > available) {
-          return NextResponse.json(
-            { success: false, error: `الكمية المطلوبة (${item.quantity}) أكبر من الرصيد المتاح (${available}) لأحد الأصناف المختارة` },
-            { status: 400 }
-          );
+        const oldQty = oldQuantities[parseInt(item.product_id)] || 0;
+        const newQty = parseFloat(item.quantity);
+        const requiredQty = newQty - oldQty; // الكمية الإضافية المطلوبة
+        
+        console.log('فحص صنف:', { 
+          productId: item.product_id, 
+          available, 
+          oldQty, 
+          newQty, 
+          requiredQty,
+          balanceResult: balance
+        });
+        
+        // إذا لم يكن هناك تفاصيل قديمة، نعتبرها فاتورة جديدة
+        // في هذه الحالة، نتحقق من الكمية الكاملة
+        if (oldDetails.length === 0) {
+          if (newQty > available) {
+            return NextResponse.json(
+              { success: false, error: `الكمية المطلوبة (${newQty}) أكبر من الرصيد المتاح (${available}) للصنف` },
+              { status: 400 }
+            );
+          }
+        } else {
+          // فقط إذا كانت الكمية الجديدة أكبر من القديمة نتحقق من الرصيد
+          if (requiredQty > 0 && requiredQty > available) {
+            return NextResponse.json(
+              { success: false, error: `الكمية الإضافية المطلوبة (${requiredQty}) أكبر من الرصيد المتاح (${available}) للصنف` },
+              { status: 400 }
+            );
+          }
         }
       }
     }
 
     // تحديث الفاتورة باستخدام transaction
-    await transaction(async () => {
+    transaction(() => {
       // تحديث بيانات الفاتورة الرئيسية
       if (items && items.length > 0) {
         // حساب الإجماليات الجديدة
