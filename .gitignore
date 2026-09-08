@@ -19,6 +19,14 @@
 
 # production
 /build
+/dist
+
+# electron build artifacts
+*.dmg
+*.exe
+*.AppImage
+*.deb
+*.rpm
 
 # misc
 .DS_Store
@@ -39,3 +47,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# database
+/data/*.db
+/data/*.db-shm
+/data/*.db-wal

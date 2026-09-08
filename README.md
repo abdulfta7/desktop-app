@@ -1,331 +1,148 @@
-# نظام الإدارة والمحاسبة
-# Accounting and Management System
+# نظام الإدارة والمحاسبة - تطبيق سطح المكتب
 
-نظام محاسبي وإداري متكامل مبنى بتقنيات حديثة يعمل كتطبيق سطح مكتب بدون الحاجة للإنترنت.
+نظام محاسبي متكامل مبني باستخدام Next.js و Electron، يعمل كتطبيق سطح مكتب على أنظمة التشغيل المختلفة.
 
-A comprehensive accounting and management system built with modern technologies that works as a desktop application without requiring internet connection.
+## المميزات
 
-## 📋 نظرة عامة / Overview
+- ✅ إدارة العملاء والموردين
+- ✅ فواتير البيع والشراء
+- ✅ مرتجعات المبيعات والشراء
+- ✅ إدارة المخزون
+- ✅ سندات القبض والصرف
+- ✅ إدارة المصروفات
+- ✅ كشوف الحسابات التفصيلية
+- ✅ تقارير محاسبية
+- ✅ يعمل كتطبيق سطح مكتب بدون الحاجة لمتصفح
 
-نظام متكامل لإدارة الشركات الصغيرة والمتوسطة يشمل:
-- إدارة الفواتير (بيع وشراء)
-- إدارة المخزون
-- إدارة العملاء والموردين
-- المحاسبة والقيود المحاسبية
-- إدارة المصروفات
-- التقارير المالية
+## المتطلبات
 
-A comprehensive system for small and medium businesses including:
-- Invoice management (sales and purchases)
-- Inventory management
-- Customer and supplier management
-- Accounting and journal entries
-- Expense management
-- Financial reports
+- Node.js 18 أو أحدث
+- npm أو yarn أو pnpm
 
-## ✨ المميزات الرئيسية / Key Features
+## التطوير
 
-### 💰 المحاسبة والمالية / Accounting & Finance
-- نظام محاسبي كامل مع دليل الحسابات
-- إدارة القيود المحاسبية التلقائية
-- إدارة سندات القبض والصرف
-- تقارير مالية شاملة (ميزان مراجعة، قائمة دخل، قائمة مركز مالي)
-- إدارة الضرائب
-
-### 📦 إدارة المخزون / Inventory Management
-- إدارة الأصناف والمنتجات
-- تتبع حركات المخزون
-- إدارة المخازن المتعددة
-- تنبيهات نقص المخزون
-- تقييم المخزون
-
-### 📄 إدارة الفواتير / Invoice Management
-- فواتير البيع والشراء
-- مرتجعات البيع والشراء
-- عروض الأسعار
-- أوامر الشراء
-- إدارة المدفوعات
-
-### 👥 إدارة العلاقات / Relationship Management
-- إدارة العملاء والموردين
-- تتبع الأرصدة
-- حدود الائتمان
-- سجل العمليات
-
-### 🖥️ تطبيق سطح المكتب / Desktop Application
-- يعمل بدون إنترنت
-- واجهة عربية احترافية
-- سريع وخفيف
-- سهل الاستخدام
-
-## 🛠️ التقنيات المستخدمة / Technologies Used
-
-### Frontend
-- **Next.js 14** - إطار عمل React حديث
-- **React 18** - مكتبة واجهة المستخدم
-- **TypeScript** - للكتابة الآمنة
-- **Tailwind CSS 4** - للتصميم
-- **Radix UI** - مكونات واجهة المستخدم
-- **Lucide React** - الأيقونات
-
-### Backend
-- **Next.js API Routes** - للواجهات البرمجية
-- **better-sqlite3** - قاعدة البيانات
-- **SQLite** - قاعدة بيانات محلية
-
-### Desktop
-- **Electron** - لتطبيق سطح المكتب
-- **electron-builder** - لبناء التطبيق
-
-### Security
-- **bcryptjs** - لتشفير كلمات المرور
-- **jsonwebtoken** - للمصادقة
-
-## 📦 المتطلبات / Requirements
-
-### الأساسية / Basic
-- **Node.js** v20 أو أحدث / v20 or later
-- **npm** v10 أو أحدث / v10 or later
-- **Windows 10+ / macOS 10.15+ / Linux**
-
-### الاختيارية / Optional
-- **Git** - لاستنساخ المشروع
-- **VS Code** - أو أي محرر نصوص
-
-## 🚀 التثبيت والتشغيل / Installation & Setup
-
-### 1. استنساخ المشروع / Clone the Repository
+### تشغيل وضع التطوير
 
 ```bash
-git clone <repository-url>
-cd accounting-system
-```
-
-### 2. تثبيت المكتبات / Install Dependencies
-
-```bash
+# تثبيت المكتبات
 npm install
-```
 
-### 3. تهيئة قاعدة البيانات / Initialize Database
-
-```bash
+# تهيئة قاعدة البيانات
 npm run init-db
-```
 
-### 4. تشغيل المشروع / Run the Project
-
-#### وضع التطوير / Development Mode
-
-```bash
-# تشغيل خادم الويب فقط
+# تشغيل وضع التطوير (ويب)
 npm run dev
 
-# تشغيل مع Electron (تطبيق سطح المكتب)
+# تشغيل وضع التطوير (Electron)
 npm run electron-dev
 ```
 
-#### وضع الإنتاج / Production Mode
+## البناء للإنتاج
+
+### بناء تطبيق ويندوز
 
 ```bash
-# بناء التطبيق
+# بناء Next.js أولاً
 npm run build
 
-# تشغيل الإصدار المبني
-npm run start
+# بناء تطبيق ويندوز
+npm run electron-build-win
+```
 
-# بناء تطبيق سطح المكتب
+سيتم إنشاء ملف `.exe` في مجلد `dist`
+
+### بناء تطبيق macOS
+
+```bash
+npm run build
+npm run electron-build-mac
+```
+
+سيتم إنشاء ملف `.dmg` في مجلد `dist`
+
+### بناء تطبيق Linux
+
+```bash
+npm run build
+npm run electron-build-linux
+```
+
+سيتم إنشاء ملف `.AppImage` في مجلد `dist`
+
+### بناء لجميع الأنظمة
+
+```bash
 npm run electron-build
 ```
 
-## 📁 هيكل المشروع / Project Structure
+## التشغيل بعد البناء
 
+### على ويندوز
+
+1. افتح مجلد `dist`
+2. شغل ملف التثبيت `.exe`
+3. اتبع خطوات التثبيت
+4. سيتم إنشاء اختصار على سطح المكتب
+
+### على macOS
+
+1. افتح ملف `.dmg`
+2. اسحب التطبيق إلى مجلد Applications
+3. شغل التطبيق من Applications
+
+### على Linux
+
+1. أعطِ صلاحيات التنفيذ للملف:
+```bash
+chmod +x dist/*.AppImage
 ```
-accounting-system/
-├── data/                          # قاعدة البيانات
-│   └── accounting_system.db      # قاعدة بيانات SQLite
-├── electron/                      # ملفات Electron
-│   └── main.js                   # الإعدادات الرئيسية
-├── public/                       # الملفات الثابتة
-│   └── icon.png                  # أيقونة التطبيق
-├── src/
-│   ├── app/                      # صفحات Next.js
-│   │   ├── api/                  # واجهات API
-│   │   │   └── dashboard/        # واجهات لوحة التحكم
-│   │   ├── globals.css           # الأنماط العامة
-│   │   ├── layout.tsx            # التخطيط الرئيسي
-│   │   └── page.tsx              # الصفحة الرئيسية
-│   ├── components/               # المكونات
-│   │   ├── ui/                   # مكونات الواجهة
-│   │   └── layout/               # مكونات التخطيط
-│   └── lib/                      # المكتبات والمساعدات
-│       ├── db-sqlite.ts          # قاعدة البيانات
-│       ├── schema-sqlite.sql     # مخطط قاعدة البيانات
-│       ├── seed-data-sqlite.sql  # البيانات الأولية
-│       └── init-db-sqlite.js     # تهيئة قاعدة البيانات
-├── package.json                  # إعدادات المشروع
-├── next.config.js               # إعدادات Next.js
-├── tsconfig.json                # إعدادات TypeScript
-└── README.md                    # هذا الملف
+2. شغل الملف:
+```bash
+./dist/*.AppImage
 ```
 
-## 🎯 الاستخدام / Usage
+## قاعدة البيانات
 
-### الوصول للتطبيق / Accessing the Application
+- يتم تخزين قاعدة البيانات SQLite في مجلد `data`
+- في وضع الإنتاج، يتم تخزين البيانات في مجلد بيانات التطبيق
+- النسخ الاحتياطية للبيانات يتم تخزينها في نفس المجلد
 
-#### وضع التطوير / Development
-```
-http://localhost:3000
-```
+## دعم الأنظمة
 
-#### تطبيق سطح المكتب / Desktop Application
-- بعد البناء، سيتم إنشاء ملف تنفيذي في مجلد `dist/`
-- يمكن تثبيته على أي جهاز بدون إنترنت
+- ✅ Windows 10/11
+- ✅ macOS 10.15+
+- ✅ Linux (Ubuntu, Fedora, etc.)
 
-### البيانات الافتراضية / Default Data
+## ملاحظات مهمة
 
-بعد التشغيل الأول، سيتم إنشاء:
-- مستخدم افتراضي: `admin` / كلمة المرور: `admin123`
-- بيانات مبدئية للتجربة
+- التطبيق يعمل محلياً بالكامل ولا يحتاج لاتصال بالإنترنت
+- البيانات مخزنة محلياً على جهازك
+- يُنصح بعمل نسخ احتياطية دورية لقاعدة البيانات
+- التطبيق يدعم اللغة العربية بشكل كامل
 
-## 🔧 الإعدادات المتقدمة / Advanced Configuration
+## استكشاف الأخطاء
 
-### تعديل منفذ التشغيل / Change Port
+### مشكلة في البناء على ويندوز
 
-في `package.json`:
-```json
-"scripts": {
-  "dev": "next dev -p 3001"
-}
-```
+إذا واجهت مشاكل في البناء على ويندوز، تأكد من:
 
-### إضافة مجلدات بيانات مخصصة / Custom Data Folder
+1. تثبيت Visual Studio Build Tools
+2. تثبيت Python 3
+3. إضافة الأدوات إلى PATH
 
-في `src/lib/db-sqlite.ts`:
-```typescript
-const customDataPath = '/path/to/your/data';
-```
+### مشكلة في better-sqlite3
 
-### تخصيص تصميم الواجهة / Customize UI
-
-في `src/app/globals.css`:
-```css
-:root {
-  --primary: #your-color;
-  --background: #your-bg-color;
-}
-```
-
-## 🐛 حل المشاكل الشائعة / Troubleshooting
-
-### خطأ في قاعدة البيانات / Database Error
+إذا واجهت مشاكل مع better-sqlite3:
 
 ```bash
-# حذف قاعدة البيانات الحالية
-rm data/accounting_system.db
-
-# إعادة تهيئتها
-npm run init-db
-```
-
-### مشاكل المكتبات / Dependency Issues
-
-```bash
-# إعادة تثبيت المكتبات
-rm -rf node_modules package-lock.json
-npm install
-
-# أو استخدام الخيار الإجباري
-npm install --force
-```
-
-### مشاكل Electron على Windows
-
-```bash
-# إعادة بناء better-sqlite3
+# إعادة بناء المكتبة
 npm rebuild better-sqlite3
-
-# استخدام PowerShell كمسؤول
 ```
 
-### خطأ المنفذ المستخدم / Port Already in Use
+## الترخيص
 
-```bash
-# Windows
-netstat -ano | findstr :3000
-taskkill /PID <PID> /F
+هذا المشروع مملوك للشركة/المطور.
 
-# macOS/Linux
-lsof -ti:3000 | xargs kill -9
-```
+## الدعم
 
-## 📊 جداول قاعدة البيانات / Database Tables
-
-### الجداول الرئيسية / Main Tables
-- `users` - المستخدمين
-- `customers` - العملاء
-- `suppliers` - الموردين
-- `products` - المنتجات
-- `sales_invoices` - فواتير البيع
-- `purchase_invoices` - فواتير الشراء
-- `expenses` - المصروفات
-- `journal_entries` - القيود المحاسبية
-- `chart_of_accounts` - دليل الحسابات
-
-## 🔒 الأمان / Security
-
-### نصائح أمان / Security Tips
-1. **غيّر كلمة المرور الافتراضية فوراً**
-2. **عمل نسخ احتياطية دورية لقاعدة البيانات**
-3. **لا تشارك ملف قاعدة البيانات**
-4. **استخدم كلمات مرور قوية**
-5. **فعّل التحديثات الأمنية**
-
-### النسخ الاحتياطية / Backups
-
-```bash
-# نسخ احتياطي يدوي
-cp data/accounting_system.db backup/accounting_system_$(date +%Y%m%d).db
-```
-
-## 🌍 التدويل / Internationalization
-
-النظام يدعم:
-- 🇸🇦 اللغة العربية (الأساسية)
-- 🇬🇧 اللغة الإنجليزية (قادمة)
-- RTL Layout للعربية
-- تنسيق التواريخ والعملات المحلية
-
-## 🤝 المساهمة / Contributing
-
-نرحب بالمساهمات! خطوات المساهمة:
-
-1. Fork المشروع
-2. أنشئ branch للميزة الجديدة
-3. Commit التغييرات
-4. Push إلى Branch
-5. افتح Pull Request
-
-## 📝 الترخيص / License
-
-هذا المشروع مرخص تحت رخصة MIT - راجع ملف LICENSE للتفاصيل.
-
-## 📞 الدعم / Support
-
-للدعم والاستفسارات:
-- البريد الإلكتروني: support@example.com
-- التوثيق: docs.example.com
-- القضايا: GitHub Issues
-
-## 🙏 شكر وتقدير / Acknowledgments
-
-- Next.js Team
-- Electron Team
-- Tailwind CSS Team
-- جميع المساهمين في المشروع
-
----
-
-**ملاحظة:** هذا المشروع قيد التطوير المستمر. قد تتغير بعض الميزات في الإصدارات القادمة.
-
-**Note:** This project is under continuous development. Some features may change in future versions.
+للدعم الفني، يرجى التواصل مع فريق التطوير.

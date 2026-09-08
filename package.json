@@ -11,7 +11,10 @@
     "init-db": "node src/lib/init-db-sqlite.js",
     "electron": "electron .",
     "electron-dev": "concurrently \"npm run dev\" \"wait-on http://localhost:3000 && electron .\"",
-    "electron-build": "npm run build && electron-builder"
+    "electron-build": "npm run build && electron-builder",
+    "electron-build-win": "npm run build && electron-builder --win",
+    "electron-build-mac": "npm run build && electron-builder --mac",
+    "electron-build-linux": "npm run build && electron-builder --linux"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.0.5",
@@ -65,22 +68,46 @@
     "files": [
       "next.config.js",
       "package.json",
-      ".next/**",
+      ".next/standalone/**",
+      ".next/static/**",
       "src/**",
       "electron/**",
       "public/**",
-      "node_modules/**"
+      "node_modules/better-sqlite3/**",
+      "node_modules/@types/**"
     ],
+    "extraResources": [
+      {
+        "from": ".next/standalone/node_modules/better-sqlite3",
+        "to": "node_modules/better-sqlite3"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/icon.ico"
+    },
     "mac": {
       "target": "dmg",
-      "category": "public.app-category.finance"
-    },
-    "win": {
-      "target": "nsis"
+      "category": "public.app-category.finance",
+      "icon": "public/icon.icns"
     },
     "linux": {
       "target": "AppImage",
-      "category": "Finance"
+      "category": "Finance",
+      "icon": "public/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   }
 }
